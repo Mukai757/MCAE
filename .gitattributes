@@ -1,8 +1,15 @@
 *.bytes binary
 *.png binary
 *.ogg binary
-*.cs text
-*.shader text
-*.py text
-*.ps1 text
-*.md text
+*.cs text eol=lf
+*.shader text eol=lf
+*.py text eol=lf
+*.ps1 text eol=lf
+*.md text eol=lf
+*.csproj text eol=lf
+*.meta text eol=lf
+*.unity text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
