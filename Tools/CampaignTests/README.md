@@ -62,4 +62,4 @@ Unity 默认路径在项目文件内，可传入 `-p:UnityData="完整的 Editor
 - [各矿开采和使用比例](recovery/seed-411-ores.csv)按原矿计，单矿最大使用率针对一个具体矿体。普通与富矿最大储量取当前世界实际发现的最大值。
 - [阶段时间](recovery/seed-411-stages.csv)、[操作时间](recovery/seed-411-time.csv)、[累计采出](recovery/seed-411-stage-mining.csv)和[累计消耗](recovery/seed-411-stage-usage.csv)可用于定位瓶颈。自动补货路线中，阶段消耗包含已经离开公共库存且仍处于预留的物资。
 - [持续贸易](recovery/seed-411-trade-ores.csv)、[分阶段补货贸易](recovery/seed-411-ramp-ores.csv)和[低库存](recovery/seed-411-lean-ores.csv)使用同一种子，便于比较。
-- `results` 保存初版储量测试，`post-balance` 保存调整露头、按需规则和太空收益后的 39 科技版本，`recovery` 保存加入选矿与回收的 42 科技版本。不同版本路线中的工业设备与研究投入略有差异。
+- `recovery` 收录种子 411 的 42 科技基准。使用上面的命令可在本机重新生成全套结果。

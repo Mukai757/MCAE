@@ -1,0 +1,8 @@
+*.bytes binary
+*.png binary
+*.ogg binary
+*.cs text
+*.shader text
+*.py text
+*.ps1 text
+*.md text

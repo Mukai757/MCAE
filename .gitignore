@@ -26,3 +26,13 @@ ArtDrop/
 __pycache__/
 *.pyc
 .env*
+# Local development notes and optional pack provenance
+/材质来源.tsv
+/科技整合包机制调研.md
+/工业系统设计决策与平衡草案.md
+/游戏重做计划.md
+# Reproducible per-seed traces, with one reference seed in version control
+Tools/CampaignTests/results/
+Tools/CampaignTests/post-balance/
+Tools/CampaignTests/recovery/*.csv
+!Tools/CampaignTests/recovery/seed-411-*.csv
