@@ -10,6 +10,7 @@ namespace FullPower
         public bool export;
         public int keep, ceiling, batch;
         public bool enabled = true;
+        [NonSerialized] public int movedLastSecond;
     }
 
     [Serializable]
@@ -119,22 +120,33 @@ namespace FullPower
             foreach(var rule in net.rules){
                 if(rule.item!=item)continue;
                 if(rule.export!=export)return "同一种物资只能设一个方向，请先移除反向规则";
-                rule.keep=keep;rule.ceiling=ceiling;rule.batch=batch;rule.enabled=true;return null;
+                rule.keep=keep;rule.ceiling=ceiling;rule.batch=batch;rule.enabled=true;rule.movedLastSecond=0;return null;
             }
             if(net.rules.Count>=32)return "已达到 32 条过滤规则";
             net.rules.Add(new TransferRule{item=item,export=export,keep=keep,ceiling=ceiling,batch=batch});
             return null;
         }
+        // The drive panel and the simulation share the exact same transfer limits.
+        public int RuleAmount(StorageNetwork net,TransferRule rule,out string state){
+            if(!rule.enabled){state="已暂停";return 0;}
+            if(!net.Online){state="驱动器离线";return 0;}
+            if(!Transferable(rule.item)){state="物资已失效";return 0;}
+            int src=rule.export?net.uid:0,dst=rule.export?0:net.uid;
+            int limit=rule.ceiling>0?rule.ceiling-StockIn(dst,rule.item):int.MaxValue;
+            if(limit<=0){state="目标库存已达标";return 0;}
+            int free=FreeIn(dst,rule.item);
+            if(free<=0){state=rule.export?"主仓已满":net.Capacity==0?"请安装存储元件":"子网已满";return 0;}
+            int n=StockIn(src,rule.item);
+            if(n<=rule.keep){state=n==0?"等待来源补货":"已到保留量";return 0;}
+            state="可调拨";
+            return Math.Min(Math.Min(rule.batch,limit),Math.Min(free,n-rule.keep));
+        }
         void TickRules(){
             if(ticks%10!=0)return;
             foreach(var net in subnets){
-                if(!net.Online)continue;
                 foreach(var rule in net.rules){
-                    if(!rule.enabled||!Transferable(rule.item))continue;
-                    int src=rule.export?net.uid:0,dst=rule.export?0:net.uid;
-                    int limit=rule.ceiling>0?rule.ceiling-StockIn(dst,rule.item):int.MaxValue;
-                    int n=Math.Min(Math.Min(rule.batch,limit),Math.Min(FreeIn(dst,rule.item),StockIn(src,rule.item)-rule.keep));
-                    if(n>0)Transfer(net.uid,rule.item,rule.export,n);
+                    int n=RuleAmount(net,rule,out _);
+                    rule.movedLastSecond=n>0&&Transfer(net.uid,rule.item,rule.export,n)==null?n:0;
                 }
             }
         }

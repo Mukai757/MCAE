@@ -85,7 +85,7 @@ namespace FullPower {
                 DrawThumbnail(new Rect(x+46,y+11,96,54),s);
                 Text(new Rect(x+160,y+8,468,32),s.name,20,s.bad?Red:Ink,Left,true);
                 if(!s.bad){
-                    Text(new Rect(x+160,y+40,560,26),$"{(s.creative?"创造":s.classic?"生存 · 经典":"生存 · 工业")}   ·   种子 {s.seed}   ·   {s.devices} 台设备   ·   任务 {s.level}/{Catalog.Quests.Count}",15,Muted);
+                    Text(new Rect(x+160,y+40,560,26),$"{(s.showcase?"创造 · 示范":s.creative?"创造":s.classic?"生存 · 经典":"生存 · 工业")}   ·   种子 {s.seed}   ·   {s.devices} 台设备   ·   任务 {s.level}/{Catalog.Quests.Count}",15,Muted);
                     Text(new Rect(x+618,y+9,360,31),s.backup?"可从备份恢复":s.time,16,s.backup?Gold:Muted,Right);
                     Text(new Rect(x+618,y+40,360,25),"运行时长    "+TimeText(s.ticks),14,Muted,Right);
                 }
@@ -126,6 +126,7 @@ namespace FullPower {
         }
         void NewGameForm(SaveInfo copy){
             creative=copy!=null&&copy.creative;
+            startExample=copy!=null&&copy.showcase;
             classicStart=copy==null||copy.classic;
             newName=copy==null?"新世界 "+(library.Count+1):copy.name+" · 副本";
             if(newName.Length>24)newName=newName.Substring(0,24);
@@ -146,15 +147,15 @@ namespace FullPower {
                 Text(new Rect(344,y+226,190,45),"游戏模式",17,Ink,Left,true);
                 if(Btn(new Rect(507,y+226,288,45),"生存",!creative))creative=false;
                 if(Btn(new Rect(808,y+226,288,45),"创造",creative))creative=true;
-                Text(new Rect(344,y+286,155,45),"开局物资",17,Ink,Left,true);
+                Text(new Rect(344,y+286,155,45),creative?"初始布局":"开局物资",17,Ink,Left,true);
                 if(!creative){
                     if(Btn(new Rect(507,y+286,288,45),"经典   ·   空背包",classicStart))classicStart=true;
                     if(Btn(new Rect(808,y+286,288,45),"工业   ·   基础设备",!classicStart))classicStart=false;
                 }else{
-                    Box(new Rect(507,y+286,589,45),Panel);
-                    Text(new Rect(507,y+286,589,45),"物资无限，全部研究已解锁",16,Accent,Mid,true);
+                    if(Btn(new Rect(507,y+286,288,45),"自由建造",!startExample))startExample=false;
+                    if(Btn(new Rect(808,y+286,288,45),"示范工厂   ·   可改建",startExample))startExample=true;
                 }
-                string info=creative?"免费建造与制作，供电、样板和频道照常运行。":
+                string info=creative?(startExample?"附带九处导览、两张生产蓝图和在运行的工业设施。可任意改建。":"免费建造与制作，供电、样板和频道照常运行。"):
                     classicStart?"从原木、工作台和木镐起步。首台矿机投产后赠送第二台矿机、电炉和线缆。":
                     "自带发电机、两台矿机、电炉和 32 根线缆，可以直接建设铜铁生产线。";
                 Text(new Rect(507,y+340,596,40),info,15,Muted,Left,false,true);
@@ -185,7 +186,9 @@ namespace FullPower {
                             if(inSession&&!Save(false))return;
                             var fresh=SaveGame.New(newName,Storage.ParseSeed(seedText),creative,newPitch,!creative&&classicStart);
                             fresh.zoom=initialZoom;fresh.showHints=opt.hints;
+                            if(creative&&startExample)PopulateShowcase(fresh);
                             disk.Save(fresh);StartGame(fresh);
+                            if(fresh.showcase){tourStop=0;Open("tour");}
                         }
                     }catch(Exception e){Debug.LogException(e);Toast("未能完成，已保留原存档",true);}
                 }

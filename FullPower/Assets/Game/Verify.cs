@@ -67,12 +67,20 @@ namespace FullPower {
                 offscreen=new RenderTexture(Screen.width,Screen.height,24,RenderTextureFormat.ARGB32);
                 offscreen.Create();
                 cam.targetTexture=offscreen;
-                if(Array.IndexOf(args,"-fpCaptureUI")>=0){
-                    CreateCapturePanel();UI.checkLabel=CheckLabel;
-                }
+                CreateCapturePanel();UI.checkLabel=CheckLabel;
             }
             Debug.Log("QA_START rendering "+Screen.width+"x"+Screen.height+" cam "+cam.isActiveAndEnabled);
-            foreach(var item in Catalog.Items)Expect(Art.Get(item.id).name==item.id,"texture "+item.id);
+            int unique=Resources.LoadAll<TextAsset>("MCAE").Length,local=Resources.LoadAll<TextAsset>("Pixels").Length;
+            int clips=Resources.LoadAll<AudioClip>("SFX").Length;
+            Debug.Log("QA_ASSETS version="+Application.version+" independent="+unique+" local="+local+" sound="+clips);
+            Debug.Log("QA_CONTENT items="+Catalog.Items.Count+" recipes="+Catalog.Recipes.Count+" research="+Catalog.Techs.Count+
+                " quests="+Catalog.Quests.Count+" projects="+Factory.Projects.Length);
+            foreach(var item in Catalog.Items){
+                Expect(Art.Get(item.id).name==item.id,"texture "+item.id);
+                Expect(Resources.Load<TextAsset>("MCAE/"+item.id)!=null,"fallback "+item.id);
+            }
+            foreach(var tech in Catalog.Techs)Expect(Art.Get(tech.icon).name==tech.icon,"research texture "+tech.id);
+            foreach(string skin in new[]{"panel","button","slot","tab","active","well"})Expect(Art.Get("skin_"+skin).name=="skin_"+skin,"skin "+skin);
             foreach(var q in Catalog.Quests)Expect(Art.Get(q.icon).name==q.icon,"quest texture "+q.id);
             yield return Shot("menu");
             Browse("menu");yield return Shot("worlds");
@@ -199,7 +207,7 @@ namespace FullPower {
             UI.checkLabel=null;
             if(!sandbox){
                 Debug.Log("QA_LAYOUT labels="+labelCount+" overflows="+qaLabelSet.Count+" clicks="+pointerCount);
-                Expect(labelCount>5000&&pointerCount>=15,"label checks and input smoke coverage");
+                Expect(labelCount>5000&&pointerCount>=32,"label checks and input smoke coverage");
             }
             DisposeCapturePanel();
             Debug.Log("QA_FINISHED failures="+failures);

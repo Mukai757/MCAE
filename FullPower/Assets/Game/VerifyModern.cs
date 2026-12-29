@@ -165,11 +165,18 @@ namespace FullPower {
             Open("machine",drive);yield return Shot("storage-network");
             if(!sandbox)PanelClick(832,273);else driveTab=1;
             Expect(driveTab==1,"transfer tab");yield return Shot("transfer");
-            if(!sandbox)PanelClick(1140,273);else driveTab=2;
+            if(!sandbox)PanelClick(972,273);else driveTab=2;
             Expect(driveTab==2,"rules tab");yield return Shot("filter");
             if(!sandbox){
                 PanelClick(1044,380);Expect(!net.rules[0].enabled&&net.rules[1].enabled,"pause one transfer rule only");
                 PanelClick(1044,380);Expect(net.rules[0].enabled,"resume same rule");
+                PanelClick(1191,271);
+                yield return Shot("card-links");
+                Expect(driveTab==3&&linkedCards.Count==1&&linkedCards[0]==furnace.unit.input,"ME card connections shown");
+                PanelClick(1223,384);
+                Expect(station==furnace&&facilityTab==2,"card link opens exact host and hatches");
+                PanelClick(1157,386);
+                Expect(station==drive&&page=="network","card binding links back to correct ME drive");
             }
             Open("machine",port);yield return Shot("fluids");
             Open("machine",boiler);yield return Shot("boiler");
@@ -250,6 +257,63 @@ namespace FullPower {
                     "pasted layout survives Unity serialization");
             }
             Open("");Menu();
+            if(!sandbox)yield return VerifyShowcase();
+        }
+
+        IEnumerator VerifyShowcase(){
+            NewGameForm(null);seedText="411";newName="海岸工业园";
+            yield return null;
+            PanelClick(975,306);PanelClick(980,365);
+            Expect(creative&&startExample,"select demonstration mode by click");
+            yield return Shot("create-showcase");
+            PanelClick(800,698);
+            Expect(inSession&&game?.showcase==true&&F.creative&&page=="tour","create and enter a demonstration factory");
+            if(!inSession||game==null||!game.showcase){Menu();yield break;}
+            Expect(F.machines.Count>300&&game.stamps.Count==2&&game.marks.Count==tour.Length,"tour buildings, blueprints and landmarks");
+            yield return Shot("tour");
+            PanelClick(309,287);
+            Expect(tourStop==2,"choose ME drive stop");
+            PanelClick(1114,684);
+            Expect(page=="network"&&station==F.At(-9,65,5),"visit existing drive");
+            Open("");
+            yield return Shot("showcase");
+            PanelClick(137,106);
+            Expect(page=="tour","reopen tour from HUD");
+            PanelClick(258,501);PanelClick(934,685);
+            Expect(page==""&&Mathf.Abs(game.x-1.5f)<.01f&&Mathf.Abs(game.z-2.5f)<.01f,"jump to the radio transmitter");
+            hideUI=true;game.x=-1.5f;game.z=3;game.zoom=11;game.pitch=48;
+            yield return Shot("coast");
+            game.x=-6;game.z=6;game.zoom=5.4f;game.pitch=41;
+            yield return Shot("steelworks");
+            game.x=4;game.z=6;game.zoom=6;game.pitch=40;
+            yield return Shot("powerhouse");
+            hideUI=false;
+            for(int t=0;t<150;t++)F.Tick();
+            Expect(F.At(-4,65,0).made>0&&F.At(4,65,0).made>0&&F.completed>0,"tour mineral and pattern factories");
+            Expect(F.At(-9,65,6).made>0&&F.At(-5,65,4).made>0&&F.At(-14,65,6).made>0,"tour filters, steam and assembly");
+            var turbine=F.At(-4,65,5);var steamUnit=F.At(-5,65,4);
+            Debug.Log("QA_TOUR steel="+F.At(-9,65,6).made+" plates="+steamUnit.made+" circuits="+F.At(-14,65,6).made+" turbine="+turbine.capacity+" steam="+F.FluidAmount(turbine,"steam")+" "+steamUnit.status);
+            Open("machine",turbine);yield return Shot("turbine");Open("");
+            var landing=F.At(7,65,-5);
+            Expect(landing.online&&landing.grid!=F.At(1,65,2).grid&&landing.gridIn>0,"powered through separate orbital radio channel");
+            Expect(F.At(1,65,6).capacity>0&&F.At(8,65,6).capacity>0,"both showcase reactor types online");
+            PanelClick(137,106);PanelClick(255,609);PanelClick(1120,681);
+            Expect(station==landing&&facilityTab==0,"visit satellite launchpad");
+            PanelClick(550,611);
+            Expect(landing.unit.mission>0&&landing.unit.missionType==0,"tour satellite liftoff via UI");
+            disk.Save(game);StartGame(disk.Load(game.key,out _));
+            for(int i=0;i<360;i++)F.Tick();
+            Expect(game.showcase&&F.space.satellites==1&&F.subnets[0].rules.Count==2&&game.stamps.Count==2,
+                "tour save reload and satellite delivery");
+            foreach(int seed in new[]{0,1450,3377,20261229,177,-19}){
+                var test=SaveGame.New("示范",seed,true,60);
+                try{
+                    PopulateShowcase(test);
+                    for(int i=0;i<120;i++)test.factory.Tick();
+                    Expect(test.factory.At(-9,65,6).made>0&&test.factory.At(8,65,6).capacity>0,"showcase generation seed "+seed);
+                }catch(Exception ex){Expect(false,"showcase seed "+seed+" "+ex.Message);}
+            }
+            Menu();
         }
     }
 }

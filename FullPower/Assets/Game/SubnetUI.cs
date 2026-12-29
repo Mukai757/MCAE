@@ -7,14 +7,16 @@ namespace FullPower
     public sealed partial class GameApp
     {
         bool resetDrive=true,transferOut;
-        int driveTab,networkPage,rulePage;
+        int driveTab,networkPage,rulePage,linkedPage;
+        readonly List<Machine> linkedCards=new List<Machine>();
         string netSearch="",pickedSupply="iron_ingot",netName="",transferCount="16",keepText="0",ceilText="128",batchText="16";
         readonly List<ItemDef> netCatalog=new List<ItemDef>();
         void DrivePanel(Machine m){
             var net=F.Subnet(m.uid);
             if(net==null){SubTitle(435,206,796,"驱动器离线","请重新选择驱动器");return;}
             if(resetDrive){
-                netName=net.name;netSearch="";networkPage=rulePage=driveTab=0;resetDrive=false;
+                netName=net.name;netSearch="";networkPage=linkedPage=rulePage=driveTab=0;resetDrive=false;
+                transferOut=false;transferCount="16";keepText="0";ceilText="128";batchText="16";
                 pickedSupply=net.items.Count>0?net.items[0].id:"iron_ingot";
             }
             Icon(new Rect(431,196,45,45),"me_drive");
@@ -23,8 +25,10 @@ namespace FullPower
             Text(new Rect(792,194,351,26),(net.Online?"在线":"离线")+"    "+net.Used.ToString("N0")+" / "+net.Capacity.ToString("N0")+"    ·    "+net.items.Count+" 种",15,net.Online?Ink:Gold);
             Bar(new Rect(792,224,345,7),net.Used/(float)Math.Max(1,net.Capacity));
             if(Btn(new Rect(1154,198,151,39),"定位 #"+net.uid)){Focus(m);return;}
-            string[] nav={"驱动器与容量","库存与传输","输入输出规则"};
-            for(int i=0;i<3;i++)if(Btn(new Rect(432+i*294,255,285,38),nav[i],driveTab==i))driveTab=i;
+            linkedCards.Clear();
+            foreach(var port in F.Facilities)if(port.unit.card==net.uid)linkedCards.Add(port);
+            string[] nav={"驱动器与容量","库存与传输","输入输出规则","已接仓口  "+linkedCards.Count};
+            for(int i=0;i<4;i++)if(Btn(new Rect(432+i*220,255,213,38),nav[i],driveTab==i))driveTab=i;
             if(driveTab==0){
                 SubTitle(434,309,852,"存储槽   "+net.cells.Count+" / 10","物品与流体共用容量。每件物品或每单位流体消耗一格容量。点击已装入的元件可以取出。");
                 for(int i=0;i<10;i++){
@@ -49,7 +53,9 @@ namespace FullPower
                 if(Btn(new Rect(812,674,156,38),"供电优先级"))OpenUpgrade(m,2);
                 return;
             }
-            if(driveTab==2)RuleList(net);else TransferPanel(net);
+            if(driveTab==3)CardList(net);
+            else if(driveTab==2)RuleList(net);
+            else TransferPanel(net);
         }
 
         void TransferPanel(StorageNetwork net){
@@ -95,21 +101,26 @@ namespace FullPower
             if(Btn(new Rect(956,667,347,42),"保存为调拨规则",true)){
                 string error=F.PutRule(net.uid,key,transferOut,IntBox(keepText,0,9999999,-1),IntBox(ceilText,0,9999999,-1),IntBox(batchText,1,4096));
                 Report(error,"调拨规则已保存");
-                if(error==null){driveTab=2;rulePage=(net.rules.Count-1)/6;}
+                if(error==null){driveTab=2;rulePage=Math.Max(0,net.rules.FindIndex(r=>r.item==key))/5;}
             }
         }
         void RuleList(StorageNetwork net){
             Text(new Rect(433,313,678,33),"每游戏秒结算一次    /    不动用工单预留材料",16,Muted);
-            Pager(1132,311,net.rules.Count,6,ref rulePage);
+            Pager(1132,311,net.rules.Count,5,ref rulePage);
             if(net.rules.Count==0){
                 SubTitle(433,372,800,"还没有调拨规则","在「库存与传输」中选择物资和方向，设置保留、目标和传输速度。");
             }
-            for(int i=0;i<6&&rulePage*6+i<net.rules.Count;i++){
-                var r=net.rules[rulePage*6+i];float y=358+i*51;
-                Skin(new Rect(431,y,875,46),"slot");
+            for(int i=0;i<5&&rulePage*5+i<net.rules.Count;i++){
+                var r=net.rules[rulePage*5+i];float y=357+i*62;
+                Skin(new Rect(431,y,875,59),"slot");
                 LayoutName(442,y+8,183,r.item,"",14);
                 Text(new Rect(621,y,107,46),r.export?"子网 → 主仓":"主仓 → 子网",14,r.export?Gold:Accent);
-                Text(new Rect(738,y,278,46),$"留 {r.keep}   至 {(r.ceiling==0?"∞":r.ceiling.ToString())}   {r.batch}/秒",14,Muted);
+                Text(new Rect(738,y,260,36),$"留 {Brief(r.keep)}   至 {(r.ceiling==0?"∞":Brief(r.ceiling))}   {r.batch}/秒",14,Muted);
+                int n=F.RuleAmount(net,r,out var state);
+                string detail=n>0?"下秒最多 "+n:state;
+                Text(new Rect(621,y+34,378,23),"上秒 "+r.movedLastSecond+"    ·    "+detail,13,n>0?Accent:Muted);
+                if(Hover(new Rect(433,y,564,59)))Tip(Catalog.Name(r.item)+"    主仓 "+F.Count(r.item)+"    子网 "+net.Count(r.item)+
+                    "\n来源保留 "+r.keep+"    目标 "+(r.ceiling==0?"不限":r.ceiling.ToString())+"    每秒至多 "+r.batch);
                 if(Btn(new Rect(1002,y+6,93,34),r.enabled?"已启用":"已暂停",r.enabled,true,14))r.enabled=!r.enabled;
                 if(Btn(new Rect(1103,y+6,91,34),"编辑",false,true,14)){
                     pickedSupply=r.item;keepText=r.keep.ToString();ceilText=r.ceiling.ToString();
@@ -120,16 +131,41 @@ namespace FullPower
             if(Btn(new Rect(432,678,252,39),"添加规则",true))driveTab=1;
         }
 
+        void CardList(StorageNetwork net){
+            Text(new Rect(434,312,691,35),"每张卡只绑定一个子网。点击「查看」检查设备与仓口设置。",15,Muted);
+            Pager(1132,311,linkedCards.Count,5,ref linkedPage);
+            if(linkedCards.Count==0)
+                SubTitle(433,373,826,"还没有绑定的设备","在输入仓、输出仓、流体接口、精密冲压机或化学反应器中选择这个子网，消耗一张网络身份卡。");
+            for(int i=0;i<5&&linkedPage*5+i<linkedCards.Count;i++){
+                var card=linkedCards[linkedPage*5+i];
+                var host=F.OwnerOf(card)??card;float y=357+i*62;
+                Skin(new Rect(431,y,875,59),"slot");
+                LayoutName(442,y+6,250,host.id," #"+host.uid,15);
+                Text(new Rect(480,y+32,296,24),$"X {card.x}     Y {card.y}     Z {card.z}",13,Muted);
+                bool fluid=card.id=="fluid_port";
+                string how=card.id=="input_hatch"?"子网 → 输入仓":card.id=="output_hatch"?"输出仓 → 子网":
+                    fluid?(card.unit.exporting?"管网 → 子网":"子网 → 管网"):"进出同仓";
+                Text(new Rect(712,y+3,358,28),how+(fluid?"    "+Catalog.Name(Factory.FluidIds[card.unit.port]):""),15,Accent);
+                Text(new Rect(712,y+30,356,24),!net.Online?"驱动器离线，等待供电":host.status,14,net.Online&&host.online?Muted:Gold);
+                if(Btn(new Rect(1078,y+10,94,38),"定位",false,true,15)){Focus(card);return;}
+                if(Btn(new Rect(1180,y+10,113,38),"查看",true,true,15)){Open("machine",card);return;}
+            }
+            if(Btn(new Rect(433,676,238,40),"制作网络身份卡"))panels.OrderItem("ae_card");
+            Text(new Rect(696,675,605,40),"进入对应设备拔卡后即可解除绑定。驱动器有库存或绑定时不能拆除。",14,Muted);
+        }
+
         void PortSet(Machine port,float y,bool input){
             if(port==null)return;
             LayoutName(438,y,213,port.id,"  #"+port.uid);
             Text(new Rect(640,y,313,31),input?"仅从所选仓取原料":"成品交给所选仓",15,Muted);
             int uid=port.unit.card;
-            Text(new Rect(956,y,346,31),F.NetName(uid),16,uid==0?Ink:Accent,Right,true);
+            var binding=new Rect(955,y,346,31);
+            Text(binding,F.NetName(uid)+(uid==0?"":F.Subnet(uid)?.Online==true?"    查看 ›":"    离线 ›"),16,uid==0?Ink:F.Subnet(uid)?.Online==true?Accent:Gold,Right,true);
+            if(uid!=0&&F.Subnet(uid)?.drive is Machine drive&&Hit(binding)){Open("machine",drive);return;}
             if(Btn(new Rect(437,y+39,157,37),"主仓 · 拔卡",uid==0,true,14))Report(F.SetCard(port,0),"已接入主仓");
             for(int i=0;i<4&&i+4*shellNetPage<F.subnets.Count;i++){
                 var n=F.subnets[4*shellNetPage+i];
-                if(Btn(new Rect(604+i*176,y+39,167,37),n.name,n.uid==uid,true,14,"剩余容量 "+n.Free+"   "+(n.Online?"已通电":"离线")))Report(F.SetCard(port,n.uid),"已绑定 "+n.name);
+                if(Btn(new Rect(604+i*176,y+39,167,37),n.name.Length>10?n.name.Substring(0,10)+"…":n.name,n.uid==uid,true,14,n.name+"    剩余容量 "+n.Free+"   "+(n.Online?"已通电":"离线")))Report(F.SetCard(port,n.uid),"已绑定 "+n.name);
             }
         }
         void PortsPanel(Machine host){

@@ -2,16 +2,21 @@ param([int]$Width=1440,[int]$Height=810)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $exe=Join-Path $root 'Release\FullPower\FullPower.exe'
-$log=Join-Path $root 'BuildLogs\PlayerQA.log'
+$logDir=Join-Path $root 'BuildLogs'
+New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+$log=Join-Path $logDir 'PlayerQA.log'
+$receipt=Join-Path $logDir 'PlayerQA.json'
+$started=[DateTime]::UtcNow
+if(!(Test-Path -LiteralPath $exe)){throw 'Build the player with Tools/Build.ps1 first.'}
 $fixture=Join-Path $root 'Tools\Fixtures\legacy-0.9.json'
 if(!(Test-Path -LiteralPath $fixture)){throw 'Missing original save fixture'}
-$proc=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList "-fpVerify -fpCaptureUI -fpLegacyFixture `"$fixture`" -screen-fullscreen 0 -screen-width $Width -screen-height $Height -force-d3d11 -logFile `"$log`""
+$proc=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList "-fpVerify -fpLegacyFixture `"$fixture`" -screen-fullscreen 0 -screen-width $Width -screen-height $Height -force-d3d11 -logFile `"$log`""
 Write-Output "Verifying process $($proc.Id)"
 if (!$proc.WaitForExit(165000)) {throw 'Test timed out. Inspect the player log.'}
 Get-Content -LiteralPath $log -Encoding UTF8 | Select-String 'CHECK_FAIL|Exception|ERROR:|QA_FINISHED|QA_TIMEOUT'|Select-Object -First 36|ForEach-Object {$_.Line}
 if ($proc.ExitCode -ne 0 -or !(Select-String -Path $log -Pattern 'QA_FINISHED failures=0' -Quiet) -or (Select-String -Path $log -Pattern 'Exception|CHECK_FAIL' -Quiet)){throw "Player validation failed: $log"}
 if ((Get-Item -LiteralPath "$root\BuildLogs\Shots\game.png").Length -lt 32000) {throw 'The rendered factory frame appears blank'}
-foreach($check in 'legacy migration round trip','Unity IMGUI repainted','stellar energy 100 MW','mine cards populated'){
+foreach($check in 'legacy migration round trip','Unity IMGUI repainted','stellar energy 100 MW','mine cards populated','ME card connections shown','tour satellite liftoff via UI','pasted layout survives Unity serialization','label checks and input smoke coverage'){
     if(!(Select-String -LiteralPath $log -Pattern "CHECK_OK $check" -Quiet)){throw "Missing acceptance check $check"}
 }
 $token=Select-String -LiteralPath $log -Pattern '^QA_TRANSIT ([0-9a-f]{32})' | Select-Object -First 1
@@ -22,3 +27,27 @@ $second=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList
 if (!$second.WaitForExit(45000)) {throw 'Loading the verification save timed out'}
 Get-Content -LiteralPath $resume -Encoding UTF8 | Select-String 'CHECK_|Exception|QA_RESUMED'|ForEach-Object {$_.Line}
 if ($second.ExitCode -ne 0 -or !(Select-String -Path $resume -Pattern 'QA_RESUMED failures=0' -Quiet) -or (Select-String -Path $resume -Pattern 'Exception|CHECK_FAIL' -Quiet)) {throw 'Round trip failed in a fresh process'}
+$assets=(Select-String -LiteralPath $log -Pattern '^QA_ASSETS version=(\S+) independent=(\d+) local=(\d+) sound=(\d+)'|Select-Object -First 1).Matches
+$layout=(Select-String -LiteralPath $log -Pattern '^QA_LAYOUT labels=(\d+) overflows=(\d+) clicks=(\d+)'|Select-Object -First 1).Matches
+if(!$assets -or !$layout){throw 'No content or layout report'}
+if([int]$layout[0].Groups[2].Value -gt 0){throw "A tested UI label did not fit. See QA_FIT in $log"}
+$shots=Get-ChildItem -LiteralPath (Join-Path $logDir 'Shots') -File -Filter '*.png' | Where-Object { $_.LastWriteTimeUtc -ge $started.AddSeconds(-2) }
+if($shots.Count -lt 60){throw 'Too few fresh interface captures'}
+$digests=[ordered]@{}
+foreach($name in 'FullPower.exe','UnityPlayer.dll','FullPower_Data/Managed/Assembly-CSharp.dll','FullPower_Data/resources.assets'){
+    $digests[$name]=(Get-FileHash -LiteralPath (Join-Path (Split-Path $exe) $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+[ordered]@{
+    version=$assets[0].Groups[1].Value
+    original=[int]$assets[0].Groups[2].Value
+    local=[int]$assets[0].Groups[3].Value
+    sounds=[int]$assets[0].Groups[4].Value
+    checks=@(Select-String -LiteralPath $log,$resume -Pattern '^CHECK_OK ').Count
+    labels=[int]$layout[0].Groups[1].Value
+    clicks=[int]$layout[0].Groups[3].Value
+    frames=@($shots.Name)
+    sha256=$digests
+} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $receipt -Encoding utf8
+Write-Output $assets[0].Value
+Write-Output $layout[0].Value
+Write-Output "Validated $($shots.Count) fresh captures"

@@ -53,7 +53,7 @@ namespace FullPower
                 Box(row, viewed ? Color.Lerp(Panel, Accent, .14f) : Hover(row) ? Raised : Panel);
                 if (viewed) Box(new Rect(x, row.y, 3, row.height), Accent);
                 Icon(new Rect(x + 13, row.y + 7, 27, 27), step.icon);
-                Text(new Rect(x + 54, row.y, 181, 41), (i + 1).ToString("00") + "   " + step.title, 16, viewed ? Accent : Ink, Left, viewed);
+                Text(new Rect(x + 54, row.y, 181, 41), (i < count ? (i + 1).ToString("00") : "后续") + "   " + step.title, 16, viewed ? Accent : Ink, Left, viewed);
                 Text(new Rect(x + 238, row.y, 75, 41), i < current ? "已完成" : i == current ? "当前" : "", 14, i == current ? Gold : Muted, Right);
                 if (Hit(row)) introViewed = i;
             }

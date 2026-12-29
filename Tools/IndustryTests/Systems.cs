@@ -46,6 +46,16 @@ internal static partial class Program {
         Assert(f.Count("propellant")==4&&f.Used("hydrogen")==32,$"fuel production status={chem.status} output={f.Count("propellant")} used={f.Used("hydrogen")} stock={f.Count("coal")} progress={chem.progress}");
         f.Add("coal",1);Tick(f,50);
         Assert(f.Count("coal")==1&&boiler.status.Contains("保留"),"minimum coal reserve");
+        var steam=New();var boil=Plant(steam,"steam_boiler");Power(steam,0,-1);
+        var motor=Install(steam,"turbine",2);Install(steam,"pump",-2);
+        var etcher=Install(steam,"chemical",-3);
+        steam.Add("coal",2);steam.Add("substrate",16);steam.Add("redstone",8);
+        Assert(steam.TurbineReserve(motor)==0,"pure power generation needs no reserve");
+        Ok(steam.SelectProcess(etcher,"etched",16));Tick(steam,150);
+        Assert(steam.TurbineReserve(motor)==16&&etcher.made==16&&motor.active&&steam.FluidAmount(boil,"steam")>=16,
+            "etcher and turbine on one boiler, no starvation");
+        motor.target=64;Tick(steam,20);
+        Assert(steam.FluidAmount(motor,"steam")>=64&&motor.active,"configurable steam reserve");
         var c=New();var b=Plant(c,"steam_boiler");Power(c,0,-1);
         var src=Drive(c);var dst=Drive(c,50);c.Add("ae_card",2);
         Ok(c.SetCard(b.unit.input,src.uid));Ok(c.SetCard(b.unit.output,dst.uid));

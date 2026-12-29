@@ -341,6 +341,7 @@ namespace FullPower {
                     else if(page=="upgrade")UpgradePanel(target);
                     else if(page=="site")SitePanel();
                     else if(page=="road")RoutePanel();
+                    else if(page=="tour")TourPanel();
                     else if(page=="industry"||page=="network"||page=="plant")IndustryPanel(target);
                     else panels.Draw(page,target);
                 }

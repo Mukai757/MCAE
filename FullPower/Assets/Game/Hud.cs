@@ -40,8 +40,12 @@ namespace FullPower {
                 if(Hit(r))panels.ShowItem(id);
             }
             Box(new Rect(787,29,1,26),Edge);Bolt(802,29,3.6f,F.demand>F.supply?Red:Gold);
-            Text(new Rect(838,18,174,48),$"{F.demand} / {F.supply} kW",16,F.demand>F.supply?Red:Gold,Left,true);
-            if(Hover(new Rect(796,18,182,48)))Tip("总负载 / 供电功率。不同电网独立供电。");
+            int peak=Math.Max(F.demand,F.supply);
+            string metered=peak>=1000000?$"{F.demand/1000000f:0.##} / {F.supply/1000000f:0.##} GW":
+                peak>=10000?$"{F.demand/1000f:0.#} / {F.supply/1000f:0.#} MW":$"{F.demand} / {F.supply} kW";
+            Text(new Rect(833,18,154,48),metered,15,F.demand>F.supply?Red:Gold,Left,true);
+            if(Hover(new Rect(796,18,186,48)))Tip($"总负载 {F.demand:N0} kW    供电 {F.supply:N0} kW\n不同电网独立供电，点击查看电网与通量。");
+            if(Hit(new Rect(796,18,186,48)))OpenUpgrade(null,2);
             Text(new Rect(976,18,152,48),TimeText(F.ticks),16,Muted,Mid);
             int[] values={0,1,2,4};
             for(int i=0;i<4;i++){
@@ -72,7 +76,7 @@ namespace FullPower {
                 Text(new Rect(32,608,241,34),state,15,hovered!=null&&!hovered.online?Gold:Accent);
             }
             string hint=pickBlueprint>0?(pickBlueprint==1?"蓝图   ·   点击矩形第一角":"蓝图   ·   点击对角确认范围"):
-                activeStamp!=null?"蓝图   "+activeStamp.name+"     /     "+activeStamp.tiles.Count+" 台设备   ·   "+keys[10]+" 旋转":
+                activeStamp!=null?"蓝图   "+activeStamp.name+"     /     "+activeStamp.tiles.Count+" 格设备   ·   "+keys[10]+" 旋转":
                 tool=="site"?SiteHint:
                 tool=="harvest"?F.PickName+"    ·    左键采集    /    右键切回安全点击":
                 tool=="wrench"?"扳手    ·    旋转设备    /    Shift + 点击检查":
@@ -112,11 +116,11 @@ namespace FullPower {
             var research=new Rect(18,80,280,59);
             Tile(research,Hover(research));
             bool busy=!string.IsNullOrEmpty(F.research);
-            Icon(new Rect(33,93,32,32),busy?Catalog.Tech(F.research)?.icon:"processor");
-            Text(new Rect(78,86,161,27),busy?Catalog.Name(F.research):F.creative?"创造模式":"技术研究",16,Ink,Left,true);
-            Text(new Rect(213,86,69,27),busy?F.researchProgress.ToString("P0"):keys[5].ToString(),14,Accent,Right);
+            Icon(new Rect(33,93,32,32),busy?Catalog.Tech(F.research)?.icon:game.showcase?"book":"processor");
+            Text(new Rect(78,86,161,27),busy?Catalog.Name(F.research):game.showcase?"示范导览":F.creative?"创造模式":"技术研究",16,Ink,Left,true);
+            Text(new Rect(213,86,69,27),busy?F.researchProgress.ToString("P0"):game.showcase?"9 站 ›":keys[5].ToString(),14,Accent,Right);
             Bar(new Rect(78,120,203,5),busy?F.researchProgress:F.creative?1f:F.learned.Count/(float)Catalog.Techs.Count,Blue);
-            if(Hit(research))Open("research");
+            if(Hit(research))Open(game.showcase?"tour":"research");
             if(F.ShowIntro){
                 var intro=new Rect(18,148,280,126);Tile(intro,Hover(intro));
                 Box(new Rect(18,148,3,126),Gold);

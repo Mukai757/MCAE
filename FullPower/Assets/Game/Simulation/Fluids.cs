@@ -136,16 +136,31 @@ namespace FullPower
             if(m.unit.control==0){m.unit.ignited=false;m.unit.powerOut=0;}
             Rewire();return null;
         }
+        public int TurbineReserve(Machine m){
+            if(m?.unit==null||m.id!="turbine")return 0;
+            if(m.target>0)return m.target;
+            EnsurePipes();
+            int reserve=0;
+            // Do not take a whole boiler tick before the chemical plant can
+            // collect its two-tick batch. Card-bound plants have a private supply.
+            if(m.unit.loop!=null)foreach(var a in m.unit.loop.stations){
+                if(a.id!="chemical"||!a.enabled||InputNetwork(a)!=0)continue;
+                if(a.selected=="etched"||a.product=="etched"||a.patterns.Contains("etched"))
+                    reserve+=FluidCost("etched");
+            }
+            return Math.Min(256,reserve);
+        }
         void PrepareGenerator(Machine m){
             var u=m.unit;
             if(m.id=="turbine"){
-                int n=Math.Min(8,FluidAmount(m,"steam"));
+                int steam=FluidAmount(m,"steam");
+                int n=Math.Min(8,Math.Max(0,steam-TurbineReserve(m)));
                 if(n>0&&DrawFluid(m,"steam",n)){
                     u.powerOut=n*80;
                     Source(m,"exhaust",n);
                     Record("steam",n,true);
                 }
-                u.message=n==0?"等待蒸汽":(u.tanks[2]>=TankSize?"排汽放空 · ":"汽轮发电 · ")+u.powerOut+" kW";
+                u.message=n==0?(steam>0?"保留工艺蒸汽":"等待蒸汽"):(u.tanks[2]>=TankSize?"排汽放空 · ":"汽轮发电 · ")+u.powerOut+" kW";
                 return;
             }
             bool fusion=m.id=="fusion_plant";

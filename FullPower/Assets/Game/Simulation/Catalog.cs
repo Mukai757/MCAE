@@ -161,7 +161,7 @@ namespace FullPower
             T("extraction", "深层采掘", "miner", "钻头增压，每次作业额外获得 1 份原矿。普通矿每批 2 份，深层原生矿每批 3 份。", 24, "metallurgy", S("alloy", 4), S("motor", 3));
             T("storage", "高密度储能", "battery", "解锁储能单元。每台发电机的额定功率提升至 140 kW。", 28, "metallurgy", S("alloy", 4), S("redstone", 6), S("circuit", 3));
             T("turbo", "流水线加速", "processor", "装配机的加工速度提高 50%，同时适用于常驻配方和工单。", 35, "parallel metallurgy", S("processor", 2), S("alloy", 4));
-            T("fusion", "聚能工程", "core", "解锁聚能核心。追踪终章任务，用一笔工单完成最终装配。", 45, "channels storage", S("battery", 2), S("processor", 2), S("platinum_ingot", 2));
+            T("fusion", "聚能工程", "core", "解锁聚能核心。交付第一笔核心工单可开启工业委托，继续推进轨道工程。", 45, "channels storage", S("battery", 2), S("processor", 2), S("platinum_ingot", 2));
 
             RegisterMining();
             RegisterUpgrades();
@@ -181,8 +181,8 @@ namespace FullPower
             Q(expand, "bandwidth", "更多频道", "controller", 1, "研究频道扩展，用银锭与锡锭组装频道控制器，接入终端所在电网。", S("assembler"), S("cable", 36));
             Q(expand, "steel", "合金时代", "alloy", 8, "研究合金压制。为装配机指定镍锡合金配方，或登记样板并下单，累计生产 8 份合金。", S("silver_ingot", 2));
             Q(final, "cells", "高密度储能", "battery", 2, "完成高密度储能研究并生产 2 个储能单元，准备开启聚能工程。", S("pattern", 8));
-            Q(final, "expedition", "铂金勘探", "platinum_ingot", 6, "找到铂矿并累计提炼 6 个铂锭。2 个用于研究，4 个留给最终装配。", S("processor", 2));
-            Q(final, "finish", "能量全满！", "core", 1, "研究聚能工程，在合成终端下单并完成 1 个聚能核心。之后仍可继续扩建这座工厂。", S("generator", 2), S("cpu"), S("controller"));
+            Q(final, "expedition", "铂金勘探", "platinum_ingot", 6, "找到铂矿并累计提炼 6 个铂锭。2 个用于聚能工程研究，4 个留给首枚核心。", S("processor", 2));
+            Q(final, "finish", "能量全满！", "core", 1, "研究聚能工程，在合成终端下单并完成 1 个聚能核心。随后在工程路线中继续建设恒星环。", S("generator", 2), S("cpu"), S("controller"));
         }
     }
 }

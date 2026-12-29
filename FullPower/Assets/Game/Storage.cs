@@ -21,7 +21,7 @@ namespace FullPower {
         public long lastWrite;
         public float x=.5f,z=.5f,zoom=9.5f,pitch=60f;
         public int ceiling=255;
-        public bool showHints=true,finished=false,sideView=false,sawStar=false;
+        public bool showHints=true,finished=false,sideView=false,sawStar=false,showcase=false;
         public Factory factory=new Factory();
         public List<BlockEdit> edits=new List<BlockEdit>();
         public List<Stamp> stamps=new List<Stamp>();
@@ -51,11 +51,11 @@ namespace FullPower {
     public sealed class SaveInfo {
         public string key,name,time;
         public int devices,seed,level,ticks;
-        public bool bad,backup,creative,classic;
+        public bool bad,backup,creative,classic,showcase;
         public SaveInfo(string id){key=id;bad=true;name="存档无法读取";}
         public SaveInfo(SaveGame src,bool fromBackup){
             key=src.key;name=src.name;backup=fromBackup;
-            creative=src.factory.creative;classic=src.factory.classic;devices=src.factory.machines.Count;
+            creative=src.factory.creative;classic=src.factory.classic;showcase=src.showcase;devices=src.factory.machines.Count;
             seed=src.seed;ticks=src.factory.ticks;level=src.factory.claimed.Count;
             time=new DateTime(src.lastWrite,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd  HH:mm");
         }

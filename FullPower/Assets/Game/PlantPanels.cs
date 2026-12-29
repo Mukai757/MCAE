@@ -66,7 +66,7 @@ namespace FullPower
             if(uid==0)return "局部管网";
             return "输入  "+F.NetName(uid)+(F.Subnet(uid)?.Online==true?"":"（离线）");
         }
-        static readonly int[] boilerReserve={0,8,32,128};
+        static readonly int[] boilerReserve={0,8,32,128},turbineLevels={0,16,64,256};
         void PipePanel(Machine m){
             var u=m.unit;float y=Factory.Multi(m.id)?319:269;
             bool isolated=Factory.Multi(m.id)&&F.InputNetwork(m)!=0;
@@ -94,6 +94,14 @@ namespace FullPower
                 Text(new Rect(437,484,660,30),"默认使用主仓。插卡后仅向指定的网络调拨流体。",15,Muted);
                 Pager(1135,483,F.subnets.Count,4,ref shellNetPage);
                 PortSet(m,545,!u.exporting);
+            }else if(m.id=="turbine"){
+                Text(new Rect(435,426,867,33),"保留工艺蒸汽 "+F.TurbineReserve(m)+" mB     ·     当前输出 "+u.powerOut+" kW",17,Ink,Left,true);
+                for(int j=0;j<turbineLevels.Length;j++){
+                    int reserve=turbineLevels[j];
+                    if(Btn(new Rect(435+j*165,470,155,39),reserve==0?"自动":reserve+" mB",m.target==reserve))m.target=reserve;
+                }
+                if(Btn(new Rect(1096,470,200,39),"铺设管道",false,F.Unlocked("pipe")))Select("pipe");
+                Text(new Rect(435,526,850,94),"自动模式为管网上每台有蚀刻配方或样板的反应器保留一批蒸汽，最多留 256 mB。只发电的管网默认不保留。余汽驱动涡轮，乏汽送入冷凝器回收。",16,Muted,Left,false,true);
             }else if(m.id=="steam_boiler"){
                 Text(new Rect(435,470,867,33),"保留煤炭    ·    "+F.NetName(F.InputNetwork(m))+" 现有 "+F.StockIn(F.InputNetwork(m),"coal")+" 份    ·    炉内燃料 "+(u.feed/10f).ToString("0.#")+" 秒",17,Ink,Left,true);
                 for(int j=0;j<boilerReserve.Length;j++){
