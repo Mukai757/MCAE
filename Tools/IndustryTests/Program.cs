@@ -185,7 +185,7 @@ internal static partial class Program {
         Assert(f.ProcessProblem(a,Catalog.Recipe("chip")).Contains("氧气"),"limit is per selected recipe");
     }
     static void Main(){
-        foreach(var test in new Action[]{Shell,Networks,Furnace,Steam,FluidPlans,Reactors,Economy,Matter,Flight,DrivesUnderLoad}){
+        foreach(var test in new Action[]{Shell,Networks,Furnace,Steam,FluidPlans,Layouts,Reactors,Economy,Matter,Flight,DrivesUnderLoad}){
             test(); Console.WriteLine("PASS "+test.Method.Name);
         }
         Console.WriteLine("PASS "+checks+" industrial checks");

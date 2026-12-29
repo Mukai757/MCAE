@@ -184,6 +184,11 @@ namespace FullPower {
             Open("machine",star);yield return Shot("stellar-control");
             Open("road");routeIndex=11;yield return Shot("route");
             Open("");
+            Expect(F.InstallPart(bench,"augment_speed")==null&&F.SetBayRecipe(bench,4,"wire")==null,"specialized bank");
+            string planError=F.CaptureLayout(new List<Machine>{furnace.unit.input,drive,bench,term},-7,0,"独立冶炼单元",out Stamp stamp);
+            Expect(planError==null&&stamp.tiles.Count>30,"include high furnace shell via hatch");
+            game.stamps.Insert(0,stamp);Open("blueprint");yield return Shot("production-layout");
+            Open("");
             SelectStation(eng);siteSelected=true;siteMode=0;siteFloor=2;siteY=76;
             siteA=new Vector3Int(-15,64,20);siteB=new Vector3Int(0,64,35);Open("site");
             Expect(siteSelected&&estimateFill==256&&siteError=="","engineering yard "+siteError);
@@ -222,6 +227,28 @@ namespace FullPower {
             F.Tick();F.NoteProjects();
             Expect(F.space.complete&&F.space.segments==8&&F.space.returnTrips==3&&F.IndustrialById(su).capacity==100000,"stellar energy 100 MW");
             Open("victory");yield return Shot("helios");
+            Open("");
+            activeStamp=game.stamps[0];rotation=1;
+            var pad=new Vector3Int(27,109,0);
+            for(int i=0;i<9;i++)for(int j=-4;j<=1;j++)view.Set(pad.x+i,pad.y-1,pad.z+j,"tiles");
+            int machines=F.machines.Count;
+            string planIssue=CheckStamp(activeStamp,pad);
+            Expect(planIssue=="","restored plan has resources and solid foundation "+planIssue);
+            PasteStamp(pad);
+            var high=F.At(29,109,-1);var bank=F.At(27,109,-2);
+            var copied=F.Subnet(F.At(27,109,-1)?.uid??0);
+            Expect(F.machines.Count==machines+activeStamp.tiles.Count&&high!=null&&F.Formed(high)&&
+                high.rot==1&&high.unit.heat==3600&&bank?.Stations==9&&bank.BayRecipe(4)=="wire"&&bank.Installed("augment_speed")==1,
+                "actual rotated nine-station blueprint placed with upgrades");
+            Expect(copied!=null&&copied.Used==0&&copied.rules.Count==2&&!copied.rules[0].enabled&&F.InputNetwork(high)==copied.uid,
+                "rotated layout creates isolated empty drive");
+            ClearTool();
+            if(!sandbox&&high!=null){
+                int highId=high.uid;
+                disk.Save(game);StartGame(disk.Load(game.key,out _));
+                Expect(F.Formed(F.IndustrialById(highId))&&F.InputNetwork(F.IndustrialById(highId))==copied?.uid,
+                    "pasted layout survives Unity serialization");
+            }
             Open("");Menu();
         }
     }

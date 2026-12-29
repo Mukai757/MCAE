@@ -11,15 +11,6 @@ namespace FullPower {
         public int autosave=180;
         public List<string> keys=new List<string>();
     }
-    [Serializable] public class PlanTile {
-        public int dx,dy,dz,rot,target;
-        public string id,recipe;
-        public List<string> patterns=new List<string>();
-    }
-    [Serializable] public class Stamp {
-        public string name;
-        public List<PlanTile> tiles=new List<PlanTile>();
-    }
     [Serializable] public class Marker {
         public int x,z;
         public string name;
