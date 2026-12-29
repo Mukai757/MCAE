@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <DefineConstants>$(DefineConstants);FULLPOWER_WORLD_TESTS</DefineConstants>
+    <UnityData Condition="'$(UnityData)' == ''">C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Data</UnityData>
+    <CoreDll>$(UnityData)\Managed\UnityEngine\UnityEngine.CoreModule.dll</CoreDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../FullPower/Assets/Game/World/VoxelTerrain.cs" Link="Game/VoxelTerrain.cs" />
+    <Compile Include="../../FullPower/Assets/Game/World/VoxelRay.cs" Link="Game/VoxelRay.cs" />
+    <Compile Include="../../FullPower/Assets/Game/World/WorldChecks.cs" Link="Game/WorldChecks.cs" />
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(CoreDll)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="CheckUnityInstallation" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(CoreDll)')" Text="Missing $(CoreDll). Run with UnityData pointing to the Unity Editor Data directory." />
+  </Target>
+</Project>
