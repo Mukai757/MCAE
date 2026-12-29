@@ -122,7 +122,11 @@ namespace FullPower {
             var r=new Rect(18,148,280,game.showHints&&q!=null?126:62);
             Tile(r,Hover(r));Box(new Rect(r.x,r.y,3,r.height),Gold);
             if(q==null){
-                Text(r,"全部任务已完成",17,Gold,Mid,true);if(Hit(r))Open("quests");return;
+                var phase=Factory.Projects[F.NextProject()];
+                Icon(new Rect(31,164,30,30),F.space.complete?"badge_sun":phase.icon);
+                Text(new Rect(74,152,205,26),F.space.complete?"恒星环已闭合":phase.name,16,Gold,Left,true);
+                Text(new Rect(74,177,205,25),"工程路线   "+F.CompletedProjects+" / "+Factory.Projects.Length+"    ›",14,Muted);
+                if(Hit(r))Open("road");return;
             }
             int n=F.Progress(q);
             Icon(new Rect(34,163,30,30),q.icon);

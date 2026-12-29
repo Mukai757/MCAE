@@ -5,9 +5,9 @@ using FullPower;
 
 internal sealed partial class Campaign
 {
-    readonly Factory f = new Factory { modern = true };
-    readonly VoxelTerrain world;
-    readonly List<BlockEdit> edits = new List<BlockEdit>();
+    Factory f = new Factory { modern = true };
+    VoxelTerrain world;
+    List<BlockEdit> edits = new List<BlockEdit>();
     readonly int seed;
     readonly Dictionary<string, int> hand = new Dictionary<string, int>();
     readonly Dictionary<string, int> mined = new Dictionary<string, int>();
@@ -28,7 +28,7 @@ internal sealed partial class Campaign
     readonly HashSet<string> built = new HashSet<string>();
     readonly HashSet<string> digging = new HashSet<string>();
     readonly List<string> moves = new List<string>();
-    readonly bool continuous, lean, ramp;
+    readonly bool continuous, lean, ramp, classic;
     int nextSale, sold, autoRules;
     bool trading;
     OreBody ironStandby, autoCopper;
@@ -40,17 +40,18 @@ internal sealed partial class Campaign
     bool ae;
     string stage = "开局";
 
-    Campaign(int seed, bool continuous, bool lean, bool ramp)
+    Campaign(int seed, bool continuous, bool lean, bool ramp, bool classic)
     {
         this.seed = seed;
-        this.continuous = continuous; this.lean = lean; this.ramp = ramp;
-        f.Initialize(false, false);
+        this.continuous = continuous; this.lean = lean; this.ramp = ramp; this.classic = classic;
+        f.Initialize(false, classic);
         f.InitMining(seed);
         world = new VoxelTerrain(seed, edits, f);
         string header = "阶段,累计秒," + string.Join(",", Catalog.OreKinds.Select(Catalog.Name));
         stageUse.Add(header); stageDig.Add(header);
-        Check(f.ModernGeology && f.modern && !f.creative && !f.classic, "现代工业生存开局");
-        Check(f.Count("miner") == 2 && f.Count("generator") == 1 && f.Count("cable") == 32 && f.Count("furnace") == 1, "初始设备");
+        Check(f.ModernGeology && f.modern && !f.creative && f.classic == classic, "生存开局模式");
+        if (classic) Check(f.stock.Count == 0 && f.learned.Count == 0 && f.machines.Count == 0 && f.claimed.Count == 0, "经典开局必须空包");
+        else Check(f.Count("miner") == 2 && f.Count("generator") == 1 && f.Count("cable") == 32 && f.Count("furnace") == 1, "初始设备");
     }
     static void Acc(Dictionary<string, int> table, string id, int n)
     {
@@ -75,6 +76,7 @@ internal sealed partial class Campaign
     void Tick()
     {
         f.Tick();
+        if (classic) ClassicTick();
         if (ironStandby != null && ironSwitch == 0 && !ironStandby.standby)
         {
             ironSwitch = f.ticks;
@@ -183,13 +185,15 @@ internal sealed partial class Campaign
         Check(backup.online && backup.seam == second, "备用铁矿站未通电或地质锁定失败");
         Ok(f.ToggleStandby(second));
         ironStandby = second;
+        Check(ironStandby.standby, "备用铁矿站未进入待命");
         f.Dispatch("iron_ore").autoSwitch = true;
         Have("miner", 1); Have("generator", 1);
         copperDispatch = f.Dispatch("copper_ore");
         Ok(f.HoldKit(copperDispatch, false));
         Acc(hardware, "miner", 1); Acc(hardware, "generator", 1);
         copperDispatch.autoSwitch = copperDispatch.autoBuild = true;
-        Check(copperDispatch.kits == 1 && ironStandby.standby, "备用站设置失败");
+        // Iron may already have switched over while the copper kit was built.
+        Check(copperDispatch.kits == 1 && (ironStandby.standby || ironSwitch > 0), "备用站设置失败");
     }
     Machine Base(string id, int x, int z) => Place(id, x, 65, z);
     Machine Shell(string id, int x, int z = 13, int rot = 0)
@@ -281,6 +285,14 @@ internal sealed partial class Campaign
         Check(r != null && r.hand, "缺手工配方 " + id);
         int batches = (missing + r.count - 1) / r.count;
         foreach (var c in r.cost) Manual(c.id, batches * c.count);
+        if (f.NeedsBench)
+        {
+            var p = Catalog.Pattern(id, false);
+            Check(p != null && !p.starter && p.count == r.count, "缺少工作台或石炉配方 " + id);
+            if (id == "motor") Reject("手工绕过工作台", () => f.Hand(id, batches));
+            Craft(id, p.kiln ? Kiln : Bench, batches, false);
+            return;
+        }
         Ok(f.Hand(id, batches), "手工 " + id);
         Acc(hand, id, r.count * batches); handActions++;
     }

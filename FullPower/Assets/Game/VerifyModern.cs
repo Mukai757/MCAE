@@ -45,6 +45,7 @@ namespace FullPower {
             F.ScanArea(0,0);
             Expect(view.Get(3,14,-3)=="diamond_ore","mapped diamond revealed");
             Open("map");OpenMineCards(F.OreAt(-4,64,0));yield return Shot("mine-cards");
+            Expect(visibleCards.Count==F.mining.cards.Count&&currentCard?.ore=="iron_ore","mine cards populated even on first frame");
             Open("map");BeginSurvey();SelectSection(F.OreAt(3,14,-3));yield return Shot("survey-modern");
             Open("");scan=true;game.ceiling=15;yield return Shot("prospecting");Surface();
             // Set up a clean industrial yard. Every controller still goes through the
@@ -86,8 +87,8 @@ namespace FullPower {
             Set("uu_maker",0,-2);
             Set("exchange",-1,-2);
             var eng=Set("engineering",-2,-2);
-            Set("line_factory",-13,2);
-            Set("flux_sender",-12,1);
+            var line=Set("line_factory",-13,2);
+            var sender=Set("flux_sender",-12,1);
             Set("energy_cell",-11,1);
             Set("coal_generator",-10,1);
             for(int x=-13;x<=11;x++)if(F.At(x,67,0)==null)Set("cable",x,0);
@@ -106,8 +107,14 @@ namespace FullPower {
             Expect(F.ConfigurePort(port,"steam",true,15)==null,"port setup");
             Expect(F.BeginScan(lab,"diamond")==null,"scan sample");
             Expect(F.Launch(launch,0)==null,"satellite starts");
-            game.zoom=8.6f;game.x=-1.5f;game.z=1;game.pitch=46;
-            for(int i=0;i<97;i++)F.Tick();
+            Expect(F.TogglePattern(chem,"chip")==null,"chemical terminal port");
+            hideUI=true;game.zoom=4.6f;game.x=-7.5f;game.z=-2.5f;game.pitch=39;focusHeight=69;
+            for(int i=0;i<25;i++)F.Tick();
+            yield return Shot("liftoff");
+            for(int i=25;i<97;i++)F.Tick();
+            game.zoom=9.9f;game.x=-.5f;game.z=1;game.pitch=43;focusHeight=68;
+            yield return Shot("factory-wide");
+            hideUI=false;game.zoom=8.6f;game.x=-1.5f;game.z=1;game.pitch=46;
             Expect(F.space.satellites==0&&launch.unit.mission>0&&launch.unit.mission<300,"rocket live");
             Expect(furnace.made>0&&F.sampleBook.Contains("diamond")&&net.Used>0,"industrial production");
             yield return Shot("industrial");
@@ -117,21 +124,65 @@ namespace FullPower {
             game.pitch=60;game.zoom=9;
             Open("machine",bench);yield return Shot("parallel");
             OpenUpgrade(bench);yield return Shot("upgrades");
+            Expect(F.ConfigureFlux(sender,"高炉专线")==null,"name transmitter");
             OpenUpgrade(furnace.unit.receiver,2);yield return Shot("wireless");
+            if(!sandbox){
+                var portIn=furnace.unit.receiver;
+                Expect(Factory.Channel(portIn)==Factory.MainFlux&&portIn.fluxMode==2,"default receiver uses main radio");
+                PanelClick(1045,577);PanelClick(1260,391);
+                Expect(Factory.Channel(portIn)=="高炉专线"&&portIn.fluxMode==2,"radio channel selected and applied");
+                PanelClick(988,444);
+                Expect(portIn.fluxMode==0,"disconnect radio from panel");
+                PanelClick(1045,535);PanelClick(1260,391);
+                Expect(Factory.Channel(portIn)==Factory.MainFlux&&portIn.fluxMode==2,"reconnect default channel");
+            }
+            Expect(F.ConfigureFlux(sender,"")==null,"restore transmitter");
             Open("machine",term);yield return Shot("terminal-device");
             Open("terminal");yield return Shot("terminal-modern");
+            panels.PrepareOrder("chip",5);yield return Shot("fluid-batches");
+            if(!sandbox){
+                PanelClick(1220,324);
+                yield return Shot("fluid-requirements");
+                PanelClick(1220,375);
+                Expect(page=="plant"&&station==chem,"terminal fluid tab selects the chemical reactor via UI "+page+" #"+station?.uid);
+                panels.PrepareOrder("chip",1);yield return null;
+                int wafers=F.Count("wafer"),lapis=F.Count("lapis");
+                PanelClick(1082,278);PanelClick(1116,693);
+                Expect(F.orders.Count==1&&F.orders[0].id=="chip"&&F.orders[0].count==5&&F.Count("wafer")==wafers-8&&F.Count("lapis")==lapis-4,
+                    "IMGUI quantity preset and material reservation");
+                yield return Shot("queue-modern");
+                PanelClick(649,699);Expect(F.orders.Count==1,"confirm required before cancellation");
+                PanelClick(649,699);
+                Expect(F.orders.Count==0&&F.Count("wafer")==wafers&&F.Count("lapis")==lapis,"cancel via UI returns exact stock");
+            }
             panels.ResearchItem("full_recovery");yield return Shot("research-modern");
+            Open("machine",line);yield return Shot("precision-line");
+            Open("machine",press);yield return Shot("press");
+            Open("machine",chem);yield return Shot("chemical");
             Open("machine",furnace);yield return Shot("high-furnace");
             facilityTab=1;yield return Shot("structure");
             facilityTab=2;yield return Shot("hatches");
             Open("machine",drive);yield return Shot("storage-network");
-            driveTab=1;yield return Shot("transfer");driveTab=2;yield return Shot("filter");
+            if(!sandbox)PanelClick(832,273);else driveTab=1;
+            Expect(driveTab==1,"transfer tab");yield return Shot("transfer");
+            if(!sandbox)PanelClick(1140,273);else driveTab=2;
+            Expect(driveTab==2,"rules tab");yield return Shot("filter");
+            if(!sandbox){
+                PanelClick(1044,380);Expect(!net.rules[0].enabled&&net.rules[1].enabled,"pause one transfer rule only");
+                PanelClick(1044,380);Expect(net.rules[0].enabled,"resume same rule");
+            }
             Open("machine",port);yield return Shot("fluids");
+            Open("machine",boiler);yield return Shot("boiler");
+            if(!sandbox){
+                PanelClick(800,533);Expect(boiler.target==32,"set boiler reserve by click");
+                PanelClick(511,533);Expect(boiler.target==0,"release boiler reserve");
+            }
             Open("machine",reactor);yield return Shot("reactor-control");
             Open("machine",lab);samplePick="diamond";yield return Shot("scanner");
             Open("industry");plantTab=2;yield return Shot("trade");
             Open("machine",launch);yield return Shot("launchpad");
             Open("machine",star);yield return Shot("stellar-control");
+            Open("road");routeIndex=11;yield return Shot("route");
             Open("");
             SelectStation(eng);siteSelected=true;siteMode=0;siteFloor=2;siteY=76;
             siteA=new Vector3Int(-15,64,20);siteB=new Vector3Int(0,64,35);Open("site");
@@ -146,7 +197,7 @@ namespace FullPower {
                 Expect(game.earthworks.changed>0&&game.earthworks.running,"resumable station");
             }
             int steps=launch.unit.mission,used=net.Used,paid=game.earthworks.changed;
-            int fu=furnace.uid,lu=launch.uid,du=drive.uid;
+            int fu=furnace.uid,lu=launch.uid,du=drive.uid,su=star.uid;
             Expect(Save(false),"save live industrial complex");
             StartGame(disk.Load(modern.key,out _));
             var restored=F.IndustrialById(fu);
@@ -155,7 +206,23 @@ namespace FullPower {
             if(!sandbox)new Storage(Path.Combine(disk.Root,"Modern")).Save(game);
             for(int j=0;j<400;j++){F.Tick();SiteTick();}
             Expect(F.space.satellites==1&&!game.earthworks.running&&view.Get(-15,76,20)=="steel_floor","complete after reloading saves");
-            Open("");StopToMenu();
+            // Complete real flights in this fixture. CampaignTests additionally verifies
+            // manufacturing the payloads from the industrial start with no seed resources.
+            for(int k=1;k<=11;k++){
+                int flight=k<4?k:4;
+                var host=F.IndustrialById(flight==4?su:lu);
+                string error=F.Launch(host,flight);
+                Expect(error==null,"liftoff "+k+" "+error);
+                int budget=Factory.TravelSeconds(flight)*20;
+                while(host.unit.mission>0&&budget-->0){
+                    F.Tick();if(budget%300==0)yield return null;
+                }
+                Expect(host.unit.mission==0,"land "+k+" "+host.status);
+            }
+            F.Tick();F.NoteProjects();
+            Expect(F.space.complete&&F.space.segments==8&&F.space.returnTrips==3&&F.IndustrialById(su).capacity==100000,"stellar energy 100 MW");
+            Open("victory");yield return Shot("helios");
+            Open("");Menu();
         }
     }
 }

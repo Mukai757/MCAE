@@ -10,7 +10,7 @@ namespace FullPower
         public int count, output, memory;
         public float seconds;
         public List<Stack> reserve = new List<Stack>(), missing = new List<Stack>(),
-            steps = new List<Stack>(), unregistered = new List<Stack>();
+            steps = new List<Stack>(), unregistered = new List<Stack>(), fluids = new List<Stack>();
         public Machine problem;
         internal List<Stack> extra = new List<Stack>();
         internal HashSet<string> path = new HashSet<string>();
@@ -141,6 +141,10 @@ namespace FullPower
             {
                 var r = Catalog.Recipe(s.id);
                 p.memory = Clamp((long)p.memory + 8 + s.count / r.count);
+                // Fluids stay in their pipes until a batch starts. Report exact rounded
+                // batches separately so they never reserve items in the shared store.
+                int fluid = FluidCost(r.id);
+                if (fluid > 0) Change(p.fluids, FluidFor(r.id), s.count / r.count * fluid);
                 var machine = FindProvider(r, out var candidate);
                 if (machine == null)
                 {

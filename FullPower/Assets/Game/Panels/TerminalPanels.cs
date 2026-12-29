@@ -10,7 +10,7 @@ namespace FullPower
         readonly PanelScroll orderScroll = new PanelScroll(), queueScroll = new PanelScroll();
         readonly string[] terminalTabs = { "新建工单", "进行中", "历史工单" };
         static readonly string[] TerminalIcons = { "glyph_craft", "glyph_queue", "book" };
-        readonly string[] planTabs = new string[4];
+        readonly string[] basicPlanTabs = new string[4], processPlanTabs = new string[5];
         static readonly string[] InFlightTabs = { "剩余工序", "专用库存", "加工设备" };
         static readonly int[] Presets = { 1, 5, 10, 25, 100 };
         static readonly string[] TerminalGroups =
@@ -470,6 +470,9 @@ namespace FullPower
                 (extra > 0 ? "，多产 " + extra + " 件。" : "。") +
                 "\n串行工时 " + p.seconds.ToString("0.#") + " 秒，按基础速度估算。供电与工位数量会影响实际时间。");
 
+            string[] planTabs = p.fluids.Count > 0 ? processPlanTabs : basicPlanTabs;
+            if (p.fluids.Count > 0) planTabs[4] = "流体 " + p.fluids.Count;
+            if (planTab >= planTabs.Length) planTab = 0;
             planTabs[0] = "加工 " + p.steps.Count;
             planTabs[1] = "预留 " + p.reserve.Count;
             planTabs[2] = "缺料 " + p.missing.Count;
@@ -484,6 +487,7 @@ namespace FullPower
                 Stacks(list, p.reserve, "无需预留", "只有提交工单后才会占用物料。");
             else if (tab == 2)
                 Stacks(list, p.missing, "没有原料缺口", "所需原料可以从现有库存中取得。", false, true);
+            else if (tab == 4) PlanFluids(list, p);
             else Stacks(list, p.unregistered, "没有待登记的配方", "每台机器只需为每类配方登记一次样板。", true, true);
 
             bool full = F.orders.Count >= 64;
@@ -493,7 +497,8 @@ namespace FullPower
             Box(note, Tint(state, .09f));
             Box(new Rect(note.x, note.y, 3, note.height), state);
             string reason = full ? "队列已满。可在「进行中」查看或取消工单。" :
-                ready ? "可提交。确认后预留材料，成品与余料将在完成后入库。" : p.error;
+                !ready ? p.error : p.fluids.Count > 0 ? "可提交。只预留固体，开工时从管网取料。点「流体」检查供应。" :
+                "可提交。确认后预留材料，成品与余料将在完成后入库。";
             Text(new Rect(note.x + 13, note.y, note.width - 24, note.height), reason, 15, state, TextAnchor.MiddleLeft, false, true);
             if (Hover(note)) Tip(reason);
 
@@ -529,6 +534,7 @@ namespace FullPower
             else if (p.missing.Count > 0)
             {
                 if (Btn(new Rect(PX, y, 168, 36), "查看缺少物料", false, true, 15)) { planTab = 2; orderScroll.Reset(); }
+                if (!issue && F.sampleBook.Count > 0) MissingCopies(p, y);
             }
             else
             {
@@ -579,6 +585,48 @@ namespace FullPower
                     orderScroll.Reset();
                 }
             }
+        }
+
+        void MissingCopies(Plan plan, float y)
+        {
+            // Offer an explicit, limited one-off copy. Never auto-link an order.
+            foreach (var s in plan.missing)
+            {
+                string id = Factory.UUCost(s.id) > 0 ? s.id : Factory.OreProduct(s.id);
+                if (Factory.UUCost(id) <= 0 || !F.sampleBook.Contains(id) ||
+                    id != s.id && !plan.steps.Exists(step => step.id == id)) continue;
+                var m = F.machines.Find(x => x.id == "replicator" && x.online && x.unit.copies == 0);
+                if (m == null) return;
+                int n = Math.Min(s.count, 16);
+                if (Btn(new Rect(PX + PW - 266, y, 266, 36), "临时补件   " + Name(id) + " × " + n, false, true, 14,
+                    "可用已扫描的成品替代缺少的原料。预计消耗 " + (n * Factory.UUCost(id)) + " UU。\n前往复制机确认，完成后请重新核对工单。"))
+                    app.PreviewCopies(m, id, n);
+                return;
+            }
+        }
+
+        void PlanFluids(Rect area, Plan plan)
+        {
+            float y = area.y;
+            foreach (var s in plan.fluids)
+            {
+                int stock = F.OrderFluid(plan, s.id, out var host, out int circuits, out int hosts);
+                Skin(new Rect(area.x, y, area.width, 48), "slot");
+                Icon(new Rect(area.x + 9, y + 8, 32, 32), s.id);
+                Text(new Rect(area.x + 49, y, 145, 48), Name(s.id), 15, Ink, TextAnchor.MiddleLeft, true);
+                string info = "需 " + Num(s.count) + " mB    可用 " + Num(stock);
+                Text(new Rect(area.x + 127, y + 2, 230, 23), info, 14, stock < s.count ? Gold : Accent);
+                Text(new Rect(area.x + 127, y + 23, 226, 21), circuits == 0 ? "未接通可供料的样板设备" :
+                    hosts + " 台设备   /   " + circuits + " 条独立管网", 13, Muted);
+                if (Btn(new Rect(area.xMax - 99, y + 7, 91, 34), host == null ? "接入设备" : "检查管网", false, true, 14))
+                {
+                    var who = host ?? FirstDevice("chemical");
+                    if (who == null) ToBuild("chemical"); else ToMachine(who);
+                }
+                y += 50;
+            }
+            Text(new Rect(area.x + 2, area.yMax - 27, area.width, 26),
+                "仅统计联网样板的管网。不同管网独立供料，缺料时工单等待。", 14, Muted);
         }
 
         void Stacks(Rect area, List<Stack> items, string emptyTitle, string emptyBody, bool showMachine = false, bool warning = false, Plan plan = null)

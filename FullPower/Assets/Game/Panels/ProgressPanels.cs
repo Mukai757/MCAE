@@ -90,7 +90,8 @@ namespace FullPower
                 Bar(new Rect(6, row.yMax - 5, row.width - 12, 3), (float)progress / q.goal, hue);
             }
             questScroll.End();
-            if (Btn(new Rect(PadX, Bottom - 62, PadW, 42), next != null ? "前往当前目标    ·    " + next.name : "全部任务已完成", false, next != null, 15))
+            if (Btn(new Rect(PadX + PadW - 130, Bottom - 62, 130, 42), "工程路线", next == null, true, 15)) { Go("road"); return; }
+            if (Btn(new Rect(PadX, Bottom - 62, PadW - 138, 42), next != null ? "目标    ·    " + next.name : "基础章节已完成", false, next != null, 15))
             {
                 chapter = 0;
                 selectedQuest = next.id;

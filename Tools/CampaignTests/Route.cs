@@ -35,23 +35,32 @@ internal sealed partial class Campaign
     }
     void Start()
     {
-        Console.WriteLine($"现代工业生存    地形种子 {seed}    {(ramp ? "分阶段补货贸易" : continuous ? "持续贸易与补货" : "串行")}    {(lean ? "低库存" : "标准库存")}");
+        Console.WriteLine($"{(classic ? "经典空包生存" : "现代工业生存")}    地形种子 {seed}    {(ramp ? "分阶段补货贸易" : continuous ? "持续贸易与补货" : "串行")}    {(lean ? "低库存" : "标准库存")}");
+        if (classic) ClassicOpening();
         Base("generator", 0, 0); Claim("power");
         for (int x = 1; x <= 3; ++x) { Base("cable", x, 0); Base("cable", -x, 0); }
-        Ok(f.SetTarget(Base("miner", -4, 0), Limit("iron_ore")));
+        if (!classic) Ok(f.SetTarget(Base("miner", -4, 0), Limit("iron_ore")));
         Ok(f.SetTarget(Base("miner", 4, 0), Limit("copper_ore")));
         var furnace = Base("furnace", 0, 1);
         Until(() => f.Made("iron_ore") != 0 && f.Made("copper_ore") != 0, "矿源/开局");
         Claim("dig");
-        Until(() => f.Made("iron_ingot") >= 3, "加工/开局");
+        if (classic)
+        {
+            Until(() => f.electricIron == 2, "加工/开局", 60);
+            Check(f.Progress(Catalog.Quest("smelt")) == 2, "电炉炼铁中途进度不符");
+            Reject("仅电炉两锭提前领奖", () => f.Claim("smelt"));
+        }
+        Until(() => f.Made("iron_ingot") >= (classic ? 9 : 3), "加工/开局");
         Claim("smelt"); Ok(f.SetRecipe(furnace, ""));
         Manual("motor", 1); Claim("drive");
         Study("automation"); Claim("study");
+        Check(!f.NeedsBench && f.HasTech("automation"), "自动派工后仍受工作台限制");
         Base("terminal", 0, -1); var assembler = Base("assembler", 1, -1); Claim("network");
         ae = true;
         Produce("miner", 1); Claim("teach"); Claim("expand");
         firstMiner = f.ticks;
         Base("generator", -1, -1);
+        if (classic) NextTool(3);
         Mark("近地采掘与 CPU");
         Produce("pattern", 16);
 
@@ -80,7 +89,11 @@ internal sealed partial class Campaign
         Study("deep_survey"); Study("precision_survey");
         Mark("深层资源与聚能核心");
 
-        foreach (string ore in new[] { "platinum", "aluminum", "lapis", "diamond", "lead", "tungsten", "osmium", "uranium" }) Activate(ore + "_ore");
+        foreach (string ore in new[] { "platinum", "aluminum", "lapis", "diamond", "lead", "tungsten", "osmium", "uranium" })
+        {
+            Activate(ore + "_ore");
+            if (classic && ore == "diamond") NextTool(4);
+        }
         PlanStandby();
         Produce("platinum_ingot", 12); Claim("expedition");
         Study("fusion"); Produce("core", 1); Claim("finish");
@@ -206,7 +219,8 @@ internal sealed partial class Campaign
         Check(retrofit.recoveryMade > 0 && retrofit.recoveryMade == (recoveryStart - topTierStart) / 2 + topTierStart - ironStandby.left, "回收产物与真实矿耗不符");
         Console.WriteLine($"选矿    伴生 {retrofit.separatorMade} 镍锭，回收 {retrofit.recoveryMade} 铁锭，待入库 {f.RecoveryWaiting(retrofit.ore)}。");
         if (continuous) Check(sold > 0 && autoRules >= 5 && f.completed > ordersByItem.Values.Sum(), "持续贸易和自动工单未生效");
-        Check(Catalog.Items.Where(t => t.machine && t.id != "workbench" && t.id != "kiln").All(t => built.Contains(t.id)), "工业设备未建齐");
+        Check(Catalog.Items.Where(t => t.machine && (classic || t.id != "workbench" && t.id != "kiln")).All(t => built.Contains(t.id)), "工业设备未建齐");
+        if (classic) CheckClassicFinish(retrofit);
         Console.WriteLine($"终局    {f.space.segments} 段，{f.space.sails} 帆，{f.space.frames} 框架，实际并网 {star.capacity:N0} kW");
     }
 

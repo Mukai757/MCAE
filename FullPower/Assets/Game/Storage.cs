@@ -30,7 +30,7 @@ namespace FullPower {
         public long lastWrite;
         public float x=.5f,z=.5f,zoom=9.5f,pitch=60f;
         public int ceiling=255;
-        public bool showHints=true,finished=false,sideView=false;
+        public bool showHints=true,finished=false,sideView=false,sawStar=false;
         public Factory factory=new Factory();
         public List<BlockEdit> edits=new List<BlockEdit>();
         public List<Stamp> stamps=new List<Stamp>();

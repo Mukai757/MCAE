@@ -164,7 +164,9 @@ namespace FullPower
     public sealed partial class Factory
     {
         public bool classic, starterReward;
-        public int pickLevel, kilnHeat;
+        public int pickLevel, kilnHeat, electricIron;
+        public bool minedFirstBatch;
+        [NonSerialized] bool rewardFullNotice;
         public int PickTier => classic && !creative ? pickLevel : 4;
         public string PickName => PickTier == 0 ? "空手" : Catalog.Name(Catalog.PickIds[PickTier]);
         public bool NeedsBench => classic && !HasTech("automation");
@@ -173,7 +175,8 @@ namespace FullPower
         {
             this.classic = classic && !creative;
             starterReward = false;
-            pickLevel = kilnHeat = 0;
+            pickLevel = kilnHeat = electricIron = 0;
+            minedFirstBatch = rewardFullNotice = false;
         }
 
         partial void StarterAfterLoad()
@@ -313,17 +316,21 @@ namespace FullPower
         public string UpdateSurvival()
         {
             if (!classic || starterReward) return null;
-            foreach (var m in machines)
+            if (!minedFirstBatch) minedFirstBatch = machines.Exists(m => m.id == "miner" && m.made > 0);
+            if (!minedFirstBatch) return null;
+            if (Count("miner") == int.MaxValue || Count("cable") > int.MaxValue - 32 ||
+                Count("furnace") == int.MaxValue || Count("stick") > int.MaxValue - 4)
             {
-                if (m.id != "miner" || m.made < 1) continue;
-                starterReward = true;
-                Add("miner", 1); Add("cable", 32); Add("furnace", 1);
-                // Reserve two handles for each remaining tool. Following the
-                // minimum opening never sends the player back to the forest.
-                Add("stick", 4);
-                return "首次自动采矿！获得采矿机 ×1、电炉 ×1、线缆 ×32、木棍 ×4";
+                if (rewardFullNotice) return null;
+                rewardFullNotice = true;
+                return "首次采矿奖励待入库，请为矿机、电炉、线缆和木棍腾出空间";
             }
-            return null;
+            starterReward = true;
+            Add("miner", 1); Add("cable", 32); Add("furnace", 1);
+            // Reserve two handles for each remaining tool. Following the
+            // minimum opening never sends the player back to the forest.
+            Add("stick", 4);
+            return "首次自动采矿！获得采矿机 ×1、电炉 ×1、线缆 ×32、木棍 ×4";
         }
 
         public bool ShowIntro => classic && !starterReward;

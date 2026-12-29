@@ -39,11 +39,13 @@ internal static partial class Program {
         f.Add("wafer",4);f.Add("lapis",2);Ok(f.SelectProcess(chem,"chip",4));
         Tick(f,100);
         Assert(f.Count("chip")==4&&f.Used("oxygen")==12,"actual liquid in manufacturing");
-        // The boiler has first claim on shared coal. Shut it down before reserving the last piece for propellant.
-        Ok(f.Toggle(boiler));
+        // Keep the boiler online while protecting the last piece for propellant.
+        boiler.target=1;
         f.Add("aluminum_ingot",1);f.Add("coal",1);Ok(f.SelectProcess(chem,"propellant",4));
         Tick(f,100);
         Assert(f.Count("propellant")==4&&f.Used("hydrogen")==32,$"fuel production status={chem.status} output={f.Count("propellant")} used={f.Used("hydrogen")} stock={f.Count("coal")} progress={chem.progress}");
+        f.Add("coal",1);Tick(f,50);
+        Assert(f.Count("coal")==1&&boiler.status.Contains("保留"),"minimum coal reserve");
         var c=New();var b=Plant(c,"steam_boiler");Power(c,0,-1);
         var src=Drive(c);var dst=Drive(c,50);c.Add("ae_card",2);
         Ok(c.SetCard(b.unit.input,src.uid));Ok(c.SetCard(b.unit.output,dst.uid));

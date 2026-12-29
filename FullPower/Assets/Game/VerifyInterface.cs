@@ -13,6 +13,20 @@ namespace FullPower {
         IMGUIContainer qaContainer;
         MethodInfo qaRepaint;
         int panelPaints;
+        string qaScene="";
+        Vector2? qaPointer;
+        int labelCount,pointerCount;
+        readonly System.Collections.Generic.HashSet<string> qaLabelSet=new System.Collections.Generic.HashSet<string>();
+        void CheckLabel(Rect r,string message,GUIStyle style,bool wrap){
+            if(qaScene==""||r.width<1||r.height<1)return;
+            labelCount++;
+            var content=new GUIContent(message);
+            float w=wrap?r.width:style.CalcSize(content).x;
+            float h=wrap?style.CalcHeight(content,r.width):style.CalcSize(content).y;
+            if(w<=r.width+2&&h<=r.height+4)return;
+            string id=qaScene+" "+r.position+" "+message;
+            if(qaLabelSet.Add(id))Debug.Log("QA_FIT "+qaScene+" "+Mathf.CeilToInt(w)+"x"+Mathf.CeilToInt(h)+" in "+r+" "+message.Replace("\n"," "));
+        }
         void CreateCapturePanel(){
             var go=new GameObject("Verification panel");go.SetActive(false);
             qaSettings=ScriptableObject.CreateInstance<PanelSettings>();
@@ -56,6 +70,24 @@ namespace FullPower {
                     Graphics.DrawTexture(new Rect(0,0,offscreen.width,offscreen.height),qaOverlay);
                 }finally{GL.PopMatrix();}
             }finally{RenderTexture.active=saved;}
+        }
+        // Test through the same IMGUI button hit boxes used by the player,
+        // delivering events only to this test document, never to the desktop.
+        void PanelClick(float x,float y,int button=0){
+            if(qaContainer==null||sandbox)return;
+            var position=new Vector2(LeftEdge+x*Scale,TopEdge+y*Scale);
+            var send=typeof(IMGUIContainer).GetMethod("HandleIMGUIEvent",BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public,
+                null,new[]{typeof(Event),typeof(bool)},null);
+            if(send==null){Expect(false,"Unity input bridge");return;}
+            var previous=Event.current;
+            pointerCount++;
+            try{
+                qaPointer=new Vector2(x,y);
+                foreach(var type in new[]{EventType.MouseDown,EventType.MouseUp}){
+                    var e=new Event{type=type,mousePosition=position,button=button,clickCount=1};
+                    send.Invoke(qaContainer,new object[]{e,true});
+                }
+            }finally{qaPointer=null;Event.current=previous;}
         }
         void DisposeCapturePanel(){
             if(qaDocument!=null)Destroy(qaDocument.gameObject);

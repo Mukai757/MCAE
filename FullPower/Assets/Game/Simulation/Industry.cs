@@ -139,7 +139,7 @@ namespace FullPower
             int src=InputNetwork(m),dst=OutputNetwork(m);
             if(!CanReach(src)||!CanReach(dst))return "子网已离线";
             if(checkItems){
-                if(m.target>0&&StockIn(dst,r.id)>=m.target)return "当前库存已达标";
+                if(m.selected==r.id&&m.target>0&&StockIn(dst,r.id)>=m.target)return "当前库存已达标";
                 foreach(var item in r.cost)if(StockIn(src,item.id)<item.count)return "缺少 "+Catalog.Name(item.id);
             }
             if(FluidCost(r.id)>0){

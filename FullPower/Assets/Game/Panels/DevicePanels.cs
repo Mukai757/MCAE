@@ -49,6 +49,7 @@ namespace FullPower
             int selected = -1;
             foreach (var m in F.machines)
             {
+                if (m != target && query == "" && filter != 2 && (Factory.ShellPart(m.id) || m.id == "pipe" || m.id == "cable")) continue;
                 if (filter == 1 && (m.grid == 0 || m.grid != target.grid) ||
                     filter == 2 && m.id != target.id || filter == 3 && !Fault(m)) continue;
                 if (query != "" && !Match(Name(m.id), query) && !Match("#" + m.uid, query) && !Match(m.id, query)) continue;

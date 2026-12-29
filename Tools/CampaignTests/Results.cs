@@ -9,7 +9,7 @@ using FullPower;
 
 internal sealed partial class Campaign
 {
-    static int Starting(string id) => id == "furnace" || id == "generator" ? 1 : id == "miner" ? 2 : id == "cable" ? 32 : 0;
+    int Starting(string id) => classic ? 0 : id == "furnace" || id == "generator" ? 1 : id == "miner" ? 2 : id == "cable" ? 32 : 0;
     IEnumerable<string> Ledger()
     {
         yield return "ID,物品,初始,手挖,任务,手工,机器产出,航天,贸易购入,总流出,研究投入,安装净投入,发射投入,结余,开采储量扣减";
@@ -57,6 +57,12 @@ internal sealed partial class Campaign
         foreach (var g in time.GroupBy(p => p.Key.Split('/')[0]))
             Console.WriteLine($"{g.Key}合计 {g.Sum(v => v.Value) / 10.0:F1} 秒   " + string.Join("    ", g.OrderByDescending(v => v.Value).Take(5).Select(v => v.Key.Split('/')[1] + " " + v.Value / 10.0)));
         var ledger = Ledger().ToArray();
+        int physical = f.mining.cards.Sum(body => body.capacity - body.left);
+        int manual = Catalog.OreKinds.Sum(id => Get(mined, id));
+        int shipped = Catalog.OreKinds.Sum(id => Get(cargo, id));
+        int left = Catalog.OreKinds.Sum(id => f.Count(id));
+        int other = Catalog.OreKinds.Sum(id => Get(rewards, id) + Get(imported, id));
+        Console.WriteLine($"原矿总账    储量扣减 {physical}，其中手挖 {manual}，太空 {shipped}，其他 {other}，消耗 {physical + shipped + other - left}，余 {left}");
         Console.WriteLine("矿机供货，按原矿份数计");
         foreach (var ore in f.mining.cards.Where(s => s.drills > 0).OrderBy(s => s.ore))
             Console.WriteLine($"  {ore.ore,-16}  ({ore.x,3}, {ore.y,2}, {ore.z,3})    {ore.capacity - ore.left,5} / {ore.capacity,5}");
@@ -65,7 +71,7 @@ internal sealed partial class Campaign
         Check(f.mining.cards.All(b => b.left >= 0 && b.left <= b.capacity), "负储量");
         if (folder == null) return;
         Directory.CreateDirectory(folder);
-        string prefix = Path.Combine(folder, "seed-" + seed + (ramp ? "-ramp" : continuous ? "-trade" : "") + (lean ? "-lean" : ""));
+        string prefix = Path.Combine(folder, "seed-" + seed + (classic ? "-classic" : "") + (ramp ? "-ramp" : continuous ? "-trade" : "") + (lean ? "-lean" : ""));
         File.WriteAllLines(prefix + "-items.csv", ledger, new UTF8Encoding(true));
         File.WriteAllLines(prefix + "-ores.csv", OreSummary(), new UTF8Encoding(true));
         File.WriteAllLines(prefix + "-stages.csv", milestones, new UTF8Encoding(true));
@@ -91,18 +97,19 @@ internal sealed partial class Campaign
     static int Main(string[] args)
     {
         var watch = Stopwatch.StartNew();
-        string dir = null; bool continuous = false, lean = false, ramp = false;
+        string dir = null; bool continuous = false, lean = false, ramp = false, classic = false;
         var seeds = new List<int>();
         for (int i = 0; i < args.Length; i++)
             if (args[i] == "--out") dir = args[++i];
             else if (args[i] == "--trade") continuous = true;
             else if (args[i] == "--ramp") continuous = ramp = true;
             else if (args[i] == "--lean") lean = true;
+            else if (args[i] == "--classic") classic = true;
             else seeds.Add(int.Parse(args[i], CultureInfo.InvariantCulture));
         if (seeds.Count == 0) seeds.Add(411);
         foreach (var seed in seeds)
         {
-            var campaign = new Campaign(seed, continuous, lean, ramp);
+            var campaign = new Campaign(seed, continuous, lean, ramp, classic);
             try { campaign.Start(); campaign.Report(dir); }
             catch (Exception e) { campaign.Diagnostic(); Console.Error.WriteLine(e); return 1; }
         }

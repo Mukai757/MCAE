@@ -291,7 +291,7 @@ namespace FullPower
                         "工单需要存储材料和工序信息。合成存储器增加 1,024 单位可用存储，适合复杂订单。",
                         "派发协处理器提高同时开工的批次数。增加派发能力前，先确认机器有空工位。");
                     FieldStep(437, "pattern", "智能调度   /   让终端自动补货",
-                        "研究智能调度后可设置补货。例如下限 10、上限 50，库存低于 10 时开始补到 50。",
+                        "建议驱动器、矿机、发电机先补到 16、1、1。三工位投产后再提高到 32、5、5。",
                         "系统会考虑在制品与待入库的工单，分批补足目标。设置最低储能后，电量充足才会下单。");
                     FieldStep(546, "terminal", "为什么没有自动下单",
                         "手动预览该物品的一张小单，检查原料、样板与设备。自动补货不会擅自替你登记样板。",
@@ -333,7 +333,7 @@ namespace FullPower
                         "让取水泵通电，检查冷却水储量。流体设备或工业管道可以上下、左右、前后相连。",
                         "多方块设备优先接控制器或两侧的输入、输出仓。管道不输电，耗电设备要另接电网。");
                     FieldStep(328, "steam_boiler", "用煤和水产生高压蒸汽",
-                        "建成工业锅炉，把取水泵与锅炉连入同一管网。锅炉需要煤炭和冷却水。",
+                        "将取水泵接入工业锅炉。锅炉消耗煤和冷却水，可设保留煤量，给推进剂留些燃料。",
                         "点击设备检查局部管网。若水量不足，增加取水泵或排查断开的管道。");
                     FieldStep(437, "turbine", "蒸汽发电并回收乏汽",
                         "把汽轮机接到有高压蒸汽的管网，再接入负载所在电网。汽轮机发电时会排出乏汽。",
@@ -349,7 +349,7 @@ namespace FullPower
                         "在制作页展开配方链，核对每种原料用量。复杂产品还会列出管网需要供应的流体。");
                     FieldStep(328, "chemical", "化学反应器按批取用流体",
                         "覆铜基板与红石加高压蒸汽做蚀刻电路板。石英晶圆与青金石加氧气做光刻芯片。",
-                        "固体够用而设备等待时，检查本机接入的管网。使用子网时应检查对应的流体库存。");
+                        "工单预览的「流体」页能查看管网余量。使用子网时请核对输入卡对应的流体库存。");
                     FieldStep(437, "line_factory", "有序装配线",
                         "建造 3×6×3 装配线。蚀刻电路板、集成电路和金锭可制成高级电路。",
                         "再用光刻芯片、高级电路、运算处理器和铂锭做量子处理器，为后续工程准备零件。");
@@ -484,7 +484,8 @@ namespace FullPower
 
         void Victory()
         {
-            Window(296, 99, 848, 612, "聚能工程完成", game.name + "    /    " + (F.creative ? "创造模式" : F.classic ? "经典生存" : "工业生存"));
+            bool star=F.space.complete;
+            Window(296, 99, 848, 612, star?"恒星环闭合":"聚能核心交付", game.name + "    /    " + (F.creative ? "创造模式" : F.classic ? "经典生存" : "工业生存"));
             float t = Time.unscaledTime;
             const float ox = 720, oy = 276;
             // A ring of moving power cells echoes the generator status marks.
@@ -504,23 +505,31 @@ namespace FullPower
                     float high = 7f + 21f * k;
                     Box(new Rect(x - 3, oy - high / 2, 6, high), Color.Lerp(Edge, Accent, .75f * k));
                 }
-            Icon(new Rect(ox - 48, oy - 48, 96, 96), "core");
-            Text(new Rect(328, 369, 784, 57), "能量全满！", 39, Ink, Mid, true);
-            Text(new Rect(333, 436, 774, 33), "第一枚聚能核心已入库。你可以继续建设这座工厂。", 18, Muted, Mid);
+            if(star)Icon(new Rect(ox-64,oy-64,128,128),"helios_mark");
+            else Icon(new Rect(ox-48,oy-48,96,96),"core");
+            Text(new Rect(328, 369, 784, 57), star?"能量全满！":"聚能工程完成", 39, Ink, Mid, true);
+            Text(new Rect(333, 436, 774, 33), star?"八个扇区全部并网，恒星能源中枢已获得 100 MW 发电能力。":"第一枚聚能核心已入库。工业委托已开放，按 I 查看通往恒星环的工程路线。", 18, Muted, Mid);
             VictoryStat(330, "工厂运行时长", TimeText(F.ticks));
-            VictoryStat(594, "已安装设备", F.machines.Count.ToString());
+            if(star)VictoryStat(594,"运载发射",F.space.launches+" 次");
+            else VictoryStat(594, "已安装设备", F.machines.Count.ToString());
             VictoryStat(858, "完成工单", F.completed.ToString());
+            if(star){
+                if(Btn(new Rect(330,607,376,49),"回顾工程路线",false,true,17))Open("road");
+                if(Btn(new Rect(728,607,382,49),"继续建设",true,true,18))Open("");
+                Text(new Rect(328,664,784,30),$"太阳帆 {F.space.sails} 张    ·    恒星框架 {F.space.frames} 组    ·    采矿返航 {F.space.returnTrips} 次    ·    成果 {F.CompletedProjects} / {Factory.Projects.Length}",15,Muted,Mid);
+                return;
+            }
             bool claimed = F.Claimed("finish");
-            if (Btn(new Rect(330, 607, 376, 49), claimed ? "查看任务书" : "领取终章奖励", false, true, 17))
+            if (Btn(new Rect(330, 607, 376, 49), claimed ? "查看工程路线" : "领取核心奖励", false, true, 17))
             {
-                if (claimed) Open("quests");
+                if (claimed) Open("road");
                 else
                 {
                     string error = F.Claim("finish");
                     if (string.IsNullOrEmpty(error))
                     {
                         if (Tracked == "finish") Tracked = "";
-                        Toast("终章奖励已存入共享库存");
+                        Toast("核心奖励已存入共享库存");
                         Save(false);
                     }
                     else Toast(error, true);

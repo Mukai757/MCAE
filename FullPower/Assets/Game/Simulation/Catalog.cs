@@ -170,7 +170,7 @@ namespace FullPower
             const string first = "01 · 第一束电", craft = "02 · 自动派工", expand = "03 · 扩建网络", final = "04 · 能量全满";
             Q(first, "power", "接通电源", "generator", 1, "把发电机放在铜铁矿之间。设备相邻或经线缆连接即可通电。", S("cable", 12));
             Q(first, "dig", "双矿开采", "miner", 2, "在铁矿和铜矿上各放一台采矿机并接通电源。每种原矿各产出一次即可。", S("iron_ingot", 2), S("copper_ingot", 1));
-            Q(first, "smelt", "第一炉铁", "furnace", 3, "把电炉接入电网。默认自动轮换所有矿石，每个世界的库存独立共享。累计生产 3 个铁锭。", S("copper_ingot", 2));
+            Q(first, "smelt", "第一炉铁", "furnace", 3, "把电炉接入电网，加工 3 个铁锭。电炉默认轮换矿种，启蒙阶段石炉手烧的铁锭不计入本项。", S("copper_ingot", 2));
             Q(first, "drive", "绕制驱动器", "motor", 1, "在手工制作中将铁锭压成铁板，铜锭拉成铜线。用 1 铁板和 2 铜线制作首个驱动器。", S("plate", 2));
             Q(craft, "study", "自动化的起点", "motor", 1, "在研究页投入一个驱动器，完成自动派工研究。研究期间可继续建造。", S("pattern", 4));
             Q(craft, "network", "一张小网络", "terminal", 1, "手工制作合成终端与装配机，再将两者接入同一电网。每个终端网络自带一个基础工单位。", S("cable", 24));

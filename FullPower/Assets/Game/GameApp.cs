@@ -134,6 +134,7 @@ namespace FullPower {
             view=new WorldView(cam,save.seed,save.edits,F);
             panels=new Panels(this);
             ResetIndustryUI();
+            F.NoteProjects();routeIndex=F.NextProject();
             side=save.sideView;slice=Mathf.FloorToInt(save.z);verticalPan=0;scan=false;speed=1;pauseSpeed=1;Slot=-1;simRemainder=0;rotation=0;
             focusHeight=save.ceiling==255?65:save.ceiling+1;
             ClearTool();picked=false;
@@ -141,6 +142,7 @@ namespace FullPower {
             mapTextureDirty=true;beaconOn=false;
             Change("play");
             inSession=true;
+            MiningFrame();
             autosaveDue=Time.realtimeSinceStartup+opt.autosave;
             if(opt.hints&&F.ticks==0)Toast("按 "+keys[9]+" 查看操作指南    ·    按 "+keys[4]+" 打开任务书");
         }
@@ -181,6 +183,7 @@ namespace FullPower {
             page=next??"";target=m;focusClear=true;hideUI=false;
             if(page!=""){dragging=false;pan=false;}
             if(page=="site")InitSitePanel();
+            if(page=="road"){F.NoteProjects();routeIndex=F.NextProject();}
             if(page=="plant"||page=="network"||page=="industry")EnterIndustryPanel(m);
             if(page=="map")OpenMap();
             if(page=="blueprint")OpenBlueprint();
@@ -231,9 +234,12 @@ namespace FullPower {
             else if(listen<0 && K.GetKeyDown(Keys.F11)) ToggleScreen();
             else if(!qa&&Free)Controls();
             else if(!qa&&Playing&&page!="victory"&&!editingField&&!Ctrl){
+                bool switched=false;
                 for(int i=0;i<Pages.Length;i++)if(K.GetKeyDown(keys[i])){
-                    Open(page==Pages[i]?"":Pages[i]);sound.Play("tap",.3f);break;
+                    Open(page==Pages[i]?"":Pages[i]);sound.Play("tap",.3f);switched=true;break;
                 }
+                if(!switched&&K.GetKeyDown(Keys.I))Open(page=="industry"||page=="plant"||page=="network"?"":"industry");
+                else if(!switched&&K.GetKeyDown(Keys.J))Open(page=="site"?"":"site");
             }
             else if(screen=="pause"&&yes==null&&K.GetKeyDown(Keys.F5))Save();
             if(view==null)return;
@@ -269,6 +275,10 @@ namespace FullPower {
                 if(!string.IsNullOrEmpty(before)&&string.IsNullOrEmpty(F.research)){
                     Toast("研究完成    "+Catalog.Name(before));sound.Play("notify",.55f);
                 }
+                if(F.space.complete&&!game.sawStar&&yes==null){
+                    F.NoteProjects();game.sawStar=true;
+                    sound.Play("notify",.65f);Open("victory");Save(false);
+                }
                 if(F.completed>done){
                     sound.Play("notify",.45f);
                     Toast("生产完成   ·   成品已进入共享库存");
@@ -294,6 +304,12 @@ namespace FullPower {
         }
         void RenderUI(){
             GUI.matrix=Matrix4x4.TRS(new Vector3(LeftEdge,TopEdge,0),Quaternion.identity,Vector3.one*Scale);
+            if(qa&&qaPointer.HasValue&&Event.current.isMouse){
+                // The Windows player reports (0,0) for the hidden panel. Feed its
+                // test hit position after the display scaling matrix is applied.
+                var shift=(Event.current.mousePosition-qaPointer.Value)*Scale;
+                GUI.matrix=Matrix4x4.Translate(new Vector3(shift.x,shift.y,0))*GUI.matrix;
+            }
             UI.Begin();
             if(focusClear){GUI.FocusControl(null);focusClear=false;}
             if(listen>=0)CaptureKey();
@@ -313,6 +329,7 @@ namespace FullPower {
                     else if(page=="intro")SurvivalGuide();
                     else if(page=="upgrade")UpgradePanel(target);
                     else if(page=="site")SitePanel();
+                    else if(page=="road")RoutePanel();
                     else if(page=="industry"||page=="network"||page=="plant")IndustryPanel(target);
                     else panels.Draw(page,target);
                 }

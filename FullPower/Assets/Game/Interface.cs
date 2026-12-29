@@ -42,6 +42,7 @@ namespace FullPower {
         static Font font;
         public static string tip;
         public static Action click;
+        internal static Action<Rect,string,GUIStyle,bool> checkLabel;
         public static void Sound(){click?.Invoke();}
         public static void Begin(){
             if(!font) {
@@ -85,7 +86,9 @@ namespace FullPower {
         public static void Text(Rect r,string text,int size=16,Color? color=null,TextAnchor align=TextAnchor.MiddleLeft,bool bold=false,bool wrap=false) {
             if(Event.current.type!=EventType.Repaint||string.IsNullOrEmpty(text))return;
             var old=GUI.contentColor;GUI.contentColor=color??Ink;
-            GUI.Label(r,text,Style(size,bold,align,wrap));
+            var style=Style(size,bold,align,wrap);
+            checkLabel?.Invoke(r,text,style,wrap);
+            GUI.Label(r,text,style);
             GUI.contentColor=old;
         }
         public static bool Hover(Rect r) => GUI.enabled&&r.Contains(Event.current.mousePosition);

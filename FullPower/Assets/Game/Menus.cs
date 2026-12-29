@@ -25,10 +25,11 @@ namespace FullPower {
             for(int i=0;i<32;i++)Box(new Rect(492+i*4,full.y,4,full.height),A(Bg,.6f*(1f-i/32f)));
             Box(new Rect(492,full.y,2,full.height),A(Accent,.30f));
             for(int i=0;i<8;i++)Box(new Rect(75+11*i,76,7,15),i<7?Accent:Gold);
-            Text(new Rect(180,66,255,32),"F U L L    P O W E R    /    01",14,Muted,Right,true);
+            Text(new Rect(180,66,255,32),"M C A E    /    F U L L   P O W E R",14,Muted,Right,true);
             Bolt(61,154,9,Accent);
             Text(new Rect(144,140,330,88),"能量全满！",57,Ink,Left,true);
             Text(new Rect(78,239,360,35),"采掘  ·  制造  ·  自动化",21,Muted);
+            Text(new Rect(78,273,360,24),"Mine. Craft. Automate Everything!",14,A(Accent,.88f),Left,true);
             int latest=library.FindIndex(a=>!a.bad);
             bool resume=latest>=0;
             float y=resume?314:339;

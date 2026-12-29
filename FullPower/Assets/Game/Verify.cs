@@ -15,7 +15,7 @@ namespace FullPower {
             else Debug.Log("CHECK_OK "+title);
         }
         IEnumerator Shot(string file){
-            message="";
+            message="";qaScene=file;
             for(int i=0;i<3;i++)yield return null;
             yield return new WaitForEndOfFrame();
             Texture2D image;
@@ -67,7 +67,9 @@ namespace FullPower {
                 offscreen=new RenderTexture(Screen.width,Screen.height,24,RenderTextureFormat.ARGB32);
                 offscreen.Create();
                 cam.targetTexture=offscreen;
-                if(Array.IndexOf(args,"-fpCaptureUI")>=0)CreateCapturePanel();
+                if(Array.IndexOf(args,"-fpCaptureUI")>=0){
+                    CreateCapturePanel();UI.checkLabel=CheckLabel;
+                }
             }
             Debug.Log("QA_START rendering "+Screen.width+"x"+Screen.height+" cam "+cam.isActiveAndEnabled);
             foreach(var item in Catalog.Items)Expect(Art.Get(item.id).name==item.id,"texture "+item.id);
@@ -185,14 +187,39 @@ namespace FullPower {
             wireStart=new Vector3Int(0,65,0);FinishRoute(new Vector3Int(0,75,0));
             Expect(F.machines.Count==11&&F.Count("cable")==999,"vertical cabling");
             Expect(Put(new Vector3Int(0,255,0),"cable",0,false)&&!Put(new Vector3Int(0,0,0),"cable",0,false),"top and bottom bounds");
-            if(!sandbox)yield return StressFrame();
+            if(!sandbox){
+                yield return StressFrame();
+                int fixture=Array.IndexOf(args,"-fpLegacyFixture");
+                if(fixture>0&&fixture+1<args.Length)yield return VerifyOldSave(args[fixture+1]);
+            }
             yield return VerifyModern();
             Menu();
             Debug.Log("QA_SCREEN events="+qaEvents+" repaints="+qaFrames+" offscreen="+panelPaints);
+            if(qaDocument!=null)Expect(panelPaints>0||qaFrames>0,"Unity IMGUI repainted");
+            UI.checkLabel=null;
+            if(!sandbox){
+                Debug.Log("QA_LAYOUT labels="+labelCount+" overflows="+qaLabelSet.Count+" clicks="+pointerCount);
+                Expect(labelCount>5000&&pointerCount>=15,"label checks and input smoke coverage");
+            }
             DisposeCapturePanel();
             Debug.Log("QA_FINISHED failures="+failures);
             if(sandbox){qa=false;Application.runInBackground=false;library=disk.Scan();Change("menu");}
             else Application.Quit(failures==0?0:1);
+        }
+        IEnumerator VerifyOldSave(string path){
+            var original=JsonUtility.FromJson<SaveGame>(File.ReadAllText(path));
+            original.Restore();
+            StartGame(original);yield return null;
+            Expect(!F.ModernGeology&&!F.modern&&!F.classic&&!F.DynamicEnergy&&F.machines.Count==12,"original 0.9 save stays on legacy map");
+            Expect(F.orders.Count==1&&F.Claimed("power")&&view.Get(-23,183,13)=="stone","legacy order and edit preserved");
+            for(int i=0;i<240;i++)F.Tick();
+            Expect(F.completed==1&&F.Count("miner")==1&&F.orders.Count==0,"legacy order delivered exactly once");
+            F.learned.Add("plant");F.Add("press",1);
+            Expect(Put(new Vector3Int(0,65,-1),"press",0,false)&&F.DynamicEnergy,"legacy factory accepts upgrades");
+            disk.Save(original);StartGame(disk.Load(original.key,out bool backup));
+            for(int i=0;i<50;i++)F.Tick();
+            Expect(!backup&&F.completed==1&&F.DynamicEnergy&&!F.ModernGeology&&F.At(0,65,-1)?.unit!=null,"legacy migration round trip");
+            yield return Shot("legacy-09");
         }
         IEnumerator StressFrame(){
             var stress=SaveGame.New("负载测试",6391,true,90f,legacy:true);

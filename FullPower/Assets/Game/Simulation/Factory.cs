@@ -58,6 +58,8 @@ namespace FullPower
         {
             this.creative = creative;
             upgradedGrid = false;
+            projectTicks = null; fissionOnline = fusionOnline = false;
+            mining = null; ground = null; pendingRecovery = null;
             space = new SpaceState(); trade = new ExchangeState();
             subnets = new List<StorageNetwork>(); plantUnits = new List<IndustrialUnit>();
             sampleBook = new List<string>(); industryNotice = "";
@@ -215,6 +217,7 @@ namespace FullPower
             var t = Catalog.Tech(id);
             if (t == null) return "无此研究项目";
             if (HasTech(id)) return "研究已完成";
+            if (id == "automation" && ShowIntro) return "请先接通发电机，等矿机产出第一份矿石";
             if (id == "satellite_survey" && !creative && (space == null || space.satellites < 1)) return "请先发射一颗测绘卫星";
             if (research != "") return "正在研究" + Catalog.Name(research);
             foreach (var req in t.requires) if (!HasTech(req)) return "请先研究" + Catalog.Name(req);
@@ -232,6 +235,8 @@ namespace FullPower
         {
             var t = Catalog.Tech(research);
             if (t == null) return "没有正在进行的研究";
+            foreach (var s in t.cost)
+                if (Count(s.id) > int.MaxValue - s.count) return "请先为" + Catalog.Name(s.id) + "腾出库存空间";
             foreach (var s in t.cost) Add(s.id, s.count);
             research = ""; researchProgress = 0;
             return null;
@@ -245,7 +250,7 @@ namespace FullPower
             {
                 case "power": n = hadPower ? 1 : 0; break;
                 case "dig": n = Math.Min(1, Made("iron_ore")) + Math.Min(1, Made("copper_ore")); break;
-                case "smelt": n = Made("iron_ingot"); break;
+                case "smelt": n = classic ? electricIron : Made("iron_ingot"); break;
                 case "drive": n = Made("motor"); break;
                 case "study": n = HasTech("automation") ? 1 : 0; break;
                 case "network": n = hadNetwork ? 1 : 0; break;
@@ -268,6 +273,8 @@ namespace FullPower
             if (q == null) return "无此任务";
             if (Claimed(id)) return "已领取过本项奖励";
             if (Progress(q) < q.goal) return "目标尚未达成";
+            foreach (var s in q.rewards)
+                if (Count(s.id) > int.MaxValue - s.count) return "请先为" + Catalog.Name(s.id) + "腾出库存空间";
             claimed.Add(id);
             foreach (var s in q.rewards) Add(s.id, s.count);
             return null;

@@ -51,26 +51,36 @@ namespace FullPower
                 }
                 Text(new Rect(435,593,844,47),"高炉需要额外的启动功率。可给电网安装蓄电站，在「仓口与供能」中设置无线供电。",15,Muted,Left,false,true);
             }else if(m.id=="line_factory"){
-                Text(new Rect(435,603,853,40),"有序装配    ·    常驻生产保持供货。给各工序登记样板后可从终端下单。",15,Muted);
+                Text(new Rect(435,635,853,24),"有序装配    ·    常驻生产保持供货。给各工序登记样板后可从终端下单。",14,Muted);
             }else{
                 if(m.id=="chemical"){
-                    Text(new Rect(437,493,868,31),"局部管网    蒸汽 "+F.FluidAmount(m,"steam")+"    氧气 "+F.FluidAmount(m,"oxygen")+"    氢气 "+F.FluidAmount(m,"hydrogen"),15,Blue);
+                    Text(new Rect(437,493,868,31),InputLabel(m)+"    蒸汽 "+F.FluidStock(m,"steam")+"    氧气 "+F.FluidStock(m,"oxygen")+"    氢气 "+F.FluidStock(m,"hydrogen")+" mB",15,Blue);
                 }
                 Text(new Rect(437,528,720,29),"单机网络卡    /    进出同仓。插卡后连同流体从子网取用。",14,Muted);
                 Pager(1135,526,F.subnets.Count,4,ref shellNetPage);
                 PortSet(m,567,true);
             }
         }
+        string InputLabel(Machine m){
+            int uid=F.InputNetwork(m);
+            if(uid==0)return "局部管网";
+            return "输入  "+F.NetName(uid)+(F.Subnet(uid)?.Online==true?"":"（离线）");
+        }
+        static readonly int[] boilerReserve={0,8,32,128};
         void PipePanel(Machine m){
             var u=m.unit;float y=Factory.Multi(m.id)?319:269;
-            Text(new Rect(436,y,870,36),"本地管网    "+F.PipeStations(m)+" 座设施  /  "+F.PipeCount(m)+" 段管道    ·    六面连接，无需物品传送带",16,Ink,Left,true);
+            bool isolated=Factory.Multi(m.id)&&F.InputNetwork(m)!=0;
+            string banner=isolated?InputLabel(m)+"    ·    仅显示可取用物资      输出  "+(F.OutputNetwork(m)==0?"本地管网":F.NetName(F.OutputNetwork(m))):
+                "本地管网    "+F.PipeStations(m)+" 座设施  /  "+F.PipeCount(m)+" 段管道    ·    六面连接，无需物品传送带";
+            Text(new Rect(436,y,870,36),banner,16,Ink,Left,true);
             int i=0;
             foreach(var id in Factory.FluidIds){
                 float x=434+i*176;
                 Skin(new Rect(x,y+49,167,89),"slot");
                 LayoutName(x+12,y+59,145,id,"",15);
-                Text(new Rect(x+12,y+96,144,30),F.FluidAmount(m,id).ToString("N0")+" mB",16,Blue,Mid,true);
-                if(Hover(new Rect(x,y+49,167,89)))Tip("本机缓存 "+u.tanks[i]+" / "+Factory.TankSize+" mB  ·  "+Catalog.Item(id).desc);
+                Text(new Rect(x+12,y+96,144,30),(isolated?F.FluidStock(m,id):F.FluidAmount(m,id)).ToString("N0")+" mB",16,Blue,Mid,true);
+                if(Hover(new Rect(x,y+49,167,89)))Tip("本机缓存 "+u.tanks[i]+" / "+Factory.TankSize+" mB  ·  "+Catalog.Item(id).desc+
+                    (isolated?"\n输入仓已插卡，外部管网的 "+F.FluidAmount(m,id)+" mB 不参与供给。":""));
                 i++;
             }
             if(m.id=="fluid_port"){
@@ -84,11 +94,19 @@ namespace FullPower
                 Text(new Rect(437,484,660,30),"默认使用主仓。插卡后仅向指定的网络调拨流体。",15,Muted);
                 Pager(1135,483,F.subnets.Count,4,ref shellNetPage);
                 PortSet(m,545,!u.exporting);
+            }else if(m.id=="steam_boiler"){
+                Text(new Rect(435,470,867,33),"保留煤炭    ·    "+F.NetName(F.InputNetwork(m))+" 现有 "+F.StockIn(F.InputNetwork(m),"coal")+" 份    ·    炉内燃料 "+(u.feed/10f).ToString("0.#")+" 秒",17,Ink,Left,true);
+                for(int j=0;j<boilerReserve.Length;j++){
+                    int reserve=boilerReserve[j];
+                    if(Btn(new Rect(435+j*165,516,155,39),reserve==0?"不保留":"留 "+reserve+" 份",m.target==reserve))m.target=reserve;
+                }
+                if(Btn(new Rect(1096,516,200,39),"铺设管道",false,F.Unlocked("pipe")))Select("pipe");
+                Text(new Rect(435,568,851,77),"每份煤满载供热 20 秒。烧完后，只有输入仓的煤炭多于保留量才添煤。把泵站接到锅炉，再连接汽轮机和冷凝器。",15,Muted,Left,false,true);
             }else if(m.id=="reactor"||m.id=="fusion_plant"){
-                Text(new Rect(435,472,867,31),$"堆温 {u.temperature} K     输出 {u.powerOut:N0} kW     负载设定 {u.control}%     "+(m.id=="reactor"?"燃料余量 "+Mathf.CeilToInt(u.feed/1800f)+"%":"氢气供应 "+F.FluidAmount(m,"hydrogen")+" mB"),17,Gold,Left,true);
+                Text(new Rect(435,472,867,31),$"堆温 {u.temperature} K     输出 {u.powerOut:N0} kW     负载设定 {u.control}%     "+(m.id=="reactor"?"燃料余量 "+Mathf.CeilToInt(u.feed/1800f)+"%":"氢气供应 "+F.FluidStock(m,"hydrogen")+" mB"),17,Gold,Left,true);
                 Bar(new Rect(436,512,858,7),m.progress,m.progress>.9f?Red:Gold);
                 for(int j=0;j<5;j++)if(Btn(new Rect(434+j*175,533,167,38),j==0?"停堆":j*25+"%",u.control==j*25))F.ReactorSetting(m,j*25);
-                Text(new Rect(436,582,867,65),m.id=="reactor"?"向输入仓供应燃料棒并接入冷却水。接近高温阈值自动降载，缺水后将安全停机。":"接入氢气与冷却水。需要外部电网或充足的蓄电容量提供 2,400 kW 点火峰值。",16,Muted,Left,false,true);
+                Text(new Rect(436,582,867,65),m.id=="reactor"?"向输入仓供应燃料棒并接入冷却水。接近高温阈值自动降载，缺水后将安全停机。":"接入氢气与冷却水。点火需 2,520 kW，可由外部电网或充足的蓄电容量提供。",16,Muted,Left,false,true);
             }else{
                 Text(new Rect(435,y+164,858,56),Catalog.Item(m.id)?.desc,17,Ink,Left,false,true);
                 Text(new Rect(435,y+224,854,72),"将泵站接入锅炉，再连接汽轮机和冷凝器。管道彼此共用多条流体通道。多方块控制器及其物品仓口均可接管。",15,Muted,Left,false,true);
@@ -165,6 +183,11 @@ namespace FullPower
                 Text(new Rect(1088,457,205,38),"合计 "+n*Factory.UUCost(pick)+" UU",16,Gold);
                 if(Btn(new Rect(955,511,336,43),"批准本批复制",true,n>0))Report(F.BeginCopies(m,pick,n),"已提交临时补件");
             }
+        }
+        public void PreviewCopies(Machine m,string id,int count){
+            Open("machine",m);
+            sampleQuery=Catalog.Name(id);samplePage=0;samplePick=id;
+            copyNumber=Mathf.Clamp(count,1,16).ToString();
         }
         void FlightPanel(Machine m){
             var s=F.space;var u=m.unit;

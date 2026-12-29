@@ -62,6 +62,9 @@ namespace FullPower
             }
             if (r != null) foreach (var c in r.cost) Record(c.id, c.count, true);
             Record(m.product, units); m.made += units;
+            if (classic && m.id == "furnace" && m.product == "iron_ingot")
+                electricIron = Clamp((long)electricIron + units);
+            if (classic && !starterReward && m.id == "miner") minedFirstBatch = true;
             if (r == null && m.deepSeam) {
                 var row=statistics[m.product];
                 row.deep=Clamp((long)row.deep+units);
@@ -187,6 +190,7 @@ namespace FullPower
             IndustryTick();
             UpdateOrders();
             AdvanceCommissionClock();
+            if (ticks % 10 == 0) NoteProjects();
         }
     }
 }

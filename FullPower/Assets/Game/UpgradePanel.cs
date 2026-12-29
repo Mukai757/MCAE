@@ -13,7 +13,7 @@ namespace FullPower
         Machine retrofitHost;
         int retrofitPage, retrofitTab, retrofitGrade, retrofitSize, bayTab, bayPage, stockPage, fluxPage;
         string retrofitSearch = "", baySearch = "", fluxEdit = "", stockId = "", stockLow = "", stockHigh = "", stockBattery = "";
-        bool bayPriority, retrofitOnlyFaults;
+        bool bayPriority, retrofitOnlyFaults, revealRetrofit;
         readonly List<Machine> retrofitCandidates = new List<Machine>();
         readonly List<string> retrofitRecipes = new List<string>(), retrofitRadios = new List<string>();
 
@@ -44,6 +44,7 @@ namespace FullPower
             fluxEdit = m == null ? Factory.MainFlux : Factory.Channel(m);
             if (m != null)
             {
+                revealRetrofit = true;
                 int i = retrofitCandidates.IndexOf(m);
                 if (i >= 0) retrofitPage = i / 8;
             }
@@ -119,7 +120,8 @@ namespace FullPower
             {
                 case 0: return Factory.CanUpgrade(m);
                 case 1: return Factory.CanExpand(m) || Factory.ProcessHost(m.id);
-                default: return m.id != "workbench" && m.id != "kiln" && m.id != "pipe";
+                default: return m.id != "workbench" && m.id != "kiln" && m.id != "pipe" &&
+                    (m == retrofitHost || retrofitSearch != "" || m.id != "cable" && (!Factory.ShellPart(m.id) || m.id == "energy_hatch"));
             }
         }
         void RetrofitSelector()
@@ -138,6 +140,12 @@ namespace FullPower
                 retrofitCandidates.Add(device);
             }
             if (!SuitableHost(retrofitHost) && (retrofitHost != null || retrofitCandidates.Count > 0)) PickRetrofitHost(retrofitCandidates.Count == 0 ? null : retrofitCandidates[0]);
+            if (revealRetrofit)
+            {
+                int selected = retrofitCandidates.IndexOf(retrofitHost);
+                if (selected >= 0) retrofitPage = selected / 8;
+                revealRetrofit = false;
+            }
             RetrofitPager(98, 702, 260, retrofitCandidates.Count, 8, ref retrofitPage);
             for (int i = 0; i < 8; i++)
             {

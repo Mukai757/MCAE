@@ -6,13 +6,14 @@ namespace FullPower
 {
     public sealed partial class GameApp
     {
-        static readonly string[] sections={"工业设施","ME 子网","工业贸易","物质重构","轨道工程"};
+        static readonly string[] sections={"工业设施","ME 子网","工业贸易","物质重构","轨道工程","工程路线"};
         static readonly string[] firstDevice={"high_furnace","me_drive","exchange","scanner","launchpad"};
         static readonly string[] facilityTabs={"生产","结构","仓口与供能"};
         static readonly string[] firstIdeas={"engineering","high_furnace","steam_boiler","press","chemical","line_factory","reactor","fusion_plant"};
         int plantTab,facilityTab,facilityPage,layerPreview,cargoTab,shellNetPage;
         string plantSearch="",processLimit="0";
         Machine station;
+        bool revealFacility;
         readonly List<Machine> plantList=new List<Machine>();
         void ResetIndustryUI(){
             plantTab=facilityTab=facilityPage=cargoTab=shellNetPage=layerPreview=0;
@@ -28,7 +29,7 @@ namespace FullPower
                 if(m.id=="launchpad"||m.id=="dyson")tab=4;
             }
             plantSearch="";plantTab=tab;facilityPage=0;resetDrive=true;
-            PickFacility(m);
+            PickFacility(m);revealFacility=m!=null;
         }
         void PickFacility(Machine m){
             bool port=m!=null&&(m.id=="energy_hatch"||m.id=="input_hatch"||m.id=="output_hatch");
@@ -77,7 +78,8 @@ namespace FullPower
         void IndustryPanel(Machine initial){
             Window(86,45,1268,718,"工业调度","I    /    "+game.name+"    ·    本世界 "+F.Facilities.Count+" 个工业方块");
             for(int i=0;i<sections.Length;i++){
-                if(Btn(new Rect(108+i*195,124,186,41),sections[i],plantTab==i)){
+                if(Btn(new Rect(108+i*164,124,155,41),sections[i],plantTab==i)){
+                    if(i==5){Open("road");return;}
                     plantTab=i;plantSearch="";facilityPage=0;PickFacility(null);return;
                 }
             }
@@ -85,13 +87,18 @@ namespace FullPower
             if(Btn(new Rect(1221,124,111,41),"关闭 Esc")){Open("");return;}
             Skin(new Rect(108,179,288,562),"panel");Skin(new Rect(410,179,922,562),"panel");
             string f=UI.Input(new Rect(120,193,263,38),plantSearch,"搜索名称或设备编号",18);
-            if(f!=plantSearch){plantSearch=f;facilityPage=0;}
+            if(f!=plantSearch){plantSearch=f;facilityPage=0;revealFacility=false;}
             plantList.Clear();
             foreach(var m in F.Facilities)if(PaneMatches(m))plantList.Add(m);
             if(station!=null&&F.At(station.x,station.y,station.z)!=station)station=null;
             if(station==null&&plantList.Count>0)PickFacility(plantList[0]);
             bool extra=plantTab==0&&station!=null&&(station.id=="pipe"||Factory.ShellPart(station.id));
             if(extra)plantList.Insert(0,station);
+            if(revealFacility){
+                int pos=plantList.IndexOf(station);
+                if(pos>=0)facilityPage=pos/6;
+                revealFacility=false;
+            }
             if(plantList.Count==0){
                 Text(new Rect(128,255,248,72),f!=""?"没有匹配设备":"此类设备还未建设。可先查看配方与研究条件。",16,Muted,Left,false,true);
             }

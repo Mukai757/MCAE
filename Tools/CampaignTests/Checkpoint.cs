@@ -41,10 +41,14 @@ internal sealed partial class Campaign
             default: return null;
         }
         replayed.Add(activity);
+        return RestoreCheckpoint(out _);
+    }
+    Checkpoint RestoreCheckpoint(out VoxelTerrain terrain)
+    {
         var checkpoint = new Checkpoint { seed = seed, factory = f, edits = edits };
         var copy = JsonSerializer.Deserialize<Checkpoint>(JsonSerializer.SerializeToUtf8Bytes(checkpoint, Json), Json);
         copy.factory.AfterLoad();
-        _ = new VoxelTerrain(copy.seed, copy.edits, copy.factory);
+        terrain = new VoxelTerrain(copy.seed, copy.edits, copy.factory);
         return copy;
     }
     void Compare(Checkpoint copy, string activity)

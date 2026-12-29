@@ -163,8 +163,29 @@ internal static partial class Program {
         Ok(f.UnbuildStructure(m));Ok(f.Remove(0,65,0));
         Assert(f.Count("coil2")==1&&f.Count("coil3")==1&&f.Count("ae_card")==2,"upgrades fully recoverable");
     }
+    static void FluidPlans(){
+        var f=New();var a=Install(f,"chemical",0);var b=Install(f,"chemical",1);
+        Power(f,0,-1);Install(f,"terminal",-1);f.Add("pattern",3);
+        Ok(f.TogglePattern(a,"chip"));Ok(f.TogglePattern(b,"chip"));
+        var x=Install(f,"chemical",8);Install(f,"terminal",9);Power(f,8,-1,1);Ok(f.TogglePattern(x,"chip"));Tick(f);
+        a.unit.tanks[4]=2;b.unit.tanks[4]=3;x.unit.tanks[4]=17;
+        var p=f.Preview("chip",5);
+        Assert(p.fluids.Count==1&&p.fluids[0].id=="oxygen"&&p.fluids[0].count==24,"fluid batches round up");
+        int stock=f.OrderFluid(p,"oxygen",out var focus,out int loops,out int hosts);
+        Assert(stock==22&&loops==2&&hosts==3&&focus==x,$"unique circuits, best supply {stock}/{loops}/{hosts}");
+        Ok(f.Toggle(x));
+        Assert(f.OrderFluid(p,"oxygen",out _,out loops,out hosts)==5&&loops==1&&hosts==2,"offline supply ignored");
+        var plan=f.Preview("quantum",5);
+        Assert(plan.fluids.Exists(z=>z.id=="steam"&&z.count==32)&&plan.fluids.Exists(z=>z.id=="oxygen"&&z.count==24),
+            "nested fluid chain, integer batches");
+        f.Add("chip",6);plan=f.Preview("quantum",5);
+        Assert(plan.fluids.Count==1&&plan.fluids[0].id=="steam"&&plan.reserve.Exists(z=>z.id=="chip"),"stock skips fluid stage");
+        Assert(f.FluidAmount(a,"oxygen")==5&&f.Used("oxygen")==0,"preview does not consume");
+        f.Add("chip",5);Ok(f.SelectProcess(a,"etched",4));f.Add("wafer",4);f.Add("lapis",2);
+        Assert(f.ProcessProblem(a,Catalog.Recipe("chip")).Contains("氧气"),"limit is per selected recipe");
+    }
     static void Main(){
-        foreach(var test in new Action[]{Shell,Networks,Furnace,Steam,Reactors,Economy,Matter,Flight,DrivesUnderLoad}){
+        foreach(var test in new Action[]{Shell,Networks,Furnace,Steam,FluidPlans,Reactors,Economy,Matter,Flight,DrivesUnderLoad}){
             test(); Console.WriteLine("PASS "+test.Method.Name);
         }
         Console.WriteLine("PASS "+checks+" industrial checks");

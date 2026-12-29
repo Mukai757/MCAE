@@ -73,7 +73,32 @@ namespace FullPower
             }
             return false;
         }
-        int FluidStock(Machine m,string id){
+        // Count a connected pipe circuit only once, even with several chemical
+        // reactors on that circuit. A disconnected or card-bound reactor cannot
+        // do work for the main terminal. Stock in a ME drive isn't pipe stock.
+        public int OrderFluid(Plan plan,string id,out Machine focus,out int circuits,out int hosts){
+            focus=null;circuits=hosts=0;
+            if(plan==null||string.IsNullOrEmpty(id))return 0;
+            EnsurePipes();
+            var seen=new HashSet<Loop>();
+            int total=0,best=-1;
+            foreach(var m in facilities){
+                if(!m.enabled||!m.online||!m.connected||m.unit.loop==null||m.patterns.Count==0)continue;
+                foreach(var s in plan.steps){
+                    if(FluidFor(s.id)!=id||!m.patterns.Contains(s.id)||!CanProcess(m,Catalog.Recipe(s.id)))continue;
+                    hosts++;
+                    if(seen.Add(m.unit.loop)){
+                        int stock=FluidAmount(m,id);
+                        total=Clamp((long)total+stock);
+                        if(stock>best){focus=m;best=stock;}
+                    }
+                    break;
+                }
+            }
+            circuits=seen.Count;
+            return total;
+        }
+        public int FluidStock(Machine m,string id){
             int src=InputNetwork(m);
             return src==0?FluidAmount(m,id):CanReach(src)?StockIn(src,id):0;
         }
@@ -153,6 +178,7 @@ namespace FullPower
             ConsumeFluid(m,"coolant",draw);
             if(fusion)ConsumeFluid(m,"hydrogen",2);else u.feed-=effective;
             u.powerOut=(fusion?180:36)*effective;
+            if(fusion)fusionOnline=true;else fissionOnline=true;
             int goal=225+effective*7;
             u.temperature+=Math.Sign(goal-u.temperature);
             bool vent=FluidRoom(m,"steam")<draw;
@@ -182,7 +208,9 @@ namespace FullPower
                     if(FluidStock(m,"coolant")<8){m.status="需要冷却水";return false;}
                     if(u.feed<=0){
                         int src=InputNetwork(m);
-                        if(!CanReach(src)||StockIn(src,"coal")<1){m.status="等待煤炭";return false;}
+                        if(!CanReach(src)||StockIn(src,"coal")<=m.target){
+                            m.status=m.target>0?"保留煤炭 × "+m.target:"等待煤炭";return false;
+                        }
                         StockChange(src,"coal",-1);Record("coal",1,true);u.feed=200;
                     }
                     ConsumeFluid(m,"coolant",8);u.feed--;
