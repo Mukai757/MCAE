@@ -16,7 +16,7 @@ if (!$proc.WaitForExit(165000)) {throw 'Test timed out. Inspect the player log.'
 Get-Content -LiteralPath $log -Encoding UTF8 | Select-String 'CHECK_FAIL|Exception|ERROR:|QA_FINISHED|QA_TIMEOUT'|Select-Object -First 36|ForEach-Object {$_.Line}
 if ($proc.ExitCode -ne 0 -or !(Select-String -Path $log -Pattern 'QA_FINISHED failures=0' -Quiet) -or (Select-String -Path $log -Pattern 'Exception|CHECK_FAIL' -Quiet)){throw "Player validation failed: $log"}
 if ((Get-Item -LiteralPath "$root\BuildLogs\Shots\game.png").Length -lt 32000) {throw 'The rendered factory frame appears blank'}
-foreach($check in 'legacy migration round trip','Unity IMGUI repainted','stellar energy 100 MW','mine cards populated','ME card connections shown','tour satellite liftoff via UI','pasted layout survives Unity serialization','label checks and input smoke coverage'){
+foreach($check in 'legacy migration round trip','Unity IMGUI repainted','stellar energy 100 MW','mine cards populated','ME card connections shown','tour satellite liftoff via UI','pasted layout survives Unity serialization','copy and restore preserve both source files','preserve orphaned backup after repair','label checks and input smoke coverage'){
     if(!(Select-String -LiteralPath $log -Pattern "CHECK_OK $check" -Quiet)){throw "Missing acceptance check $check"}
 }
 $token=Select-String -LiteralPath $log -Pattern '^QA_TRANSIT ([0-9a-f]{32})' | Select-Object -First 1

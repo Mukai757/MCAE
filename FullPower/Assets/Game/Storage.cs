@@ -51,7 +51,8 @@ namespace FullPower {
     public sealed class SaveInfo {
         public string key,name,time;
         public int devices,seed,level,ticks;
-        public bool bad,backup,creative,classic,showcase;
+        public bool bad,backup,creative,classic,showcase,hasPrevious;
+        public string archiveId="";
         public SaveInfo(string id){key=id;bad=true;name="存档无法读取";}
         public SaveInfo(SaveGame src,bool fromBackup){
             key=src.key;name=src.name;backup=fromBackup;
@@ -95,13 +96,44 @@ namespace FullPower {
             if(!File.Exists(path))File.Move(tmp,path);
             else File.Replace(tmp,path,keepBackup?null:path+".bak",true);
         }
-        public List<SaveInfo> Scan(){
+        string ArchiveFolder(string id) {
+            if(string.IsNullOrEmpty(id)||id.Length>19||id.Any(c=>c<'0'||c>'9'))
+                throw new InvalidDataException("无效的归档编号");
+            return Path.Combine(root,"Archive",id);
+        }
+        string SourcePath(SaveInfo row){
+            string source=Filename(row.key);
+            return string.IsNullOrEmpty(row.archiveId)?source:Path.Combine(ArchiveFolder(row.archiveId),Path.GetFileName(source));
+        }
+        public string Thumbnail(SaveInfo row)=>Path.ChangeExtension(SourcePath(row),".png");
+        public List<SaveInfo> Scan(bool archives=false){
             var rows=new List<SaveInfo>();
-            foreach(string path in Directory.GetFiles(Path.Combine(root,"Worlds"),"*.json").OrderByDescending(File.GetLastWriteTimeUtc)){
-                var key=Path.GetFileNameWithoutExtension(path);
-                if(!Guid.TryParseExact(key,"N",out _))continue;
-                try{var s=Load(key,out var backup);rows.Add(new SaveInfo(s,backup));}
-                catch(Exception e){Debug.LogWarning(e.Message);rows.Add(new SaveInfo(key));}
+            void Group(string directory,string id){
+                // Allow a .json.bak on its own, including after interrupted file moves.
+                var candidates=Directory.EnumerateFiles(directory,"*.json*")
+                    .Where(f=>f.EndsWith(".json")||f.EndsWith(".json.bak"))
+                    .Select(f=>f.EndsWith(".bak")?f.Substring(0,f.Length-4):f)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(p=>File.GetLastWriteTimeUtc(File.Exists(p)?p:p+".bak"));
+                foreach(string path in candidates){
+                    var key=Path.GetFileNameWithoutExtension(path);
+                    if(!Guid.TryParseExact(key,"N",out _))continue;
+                    SaveInfo info;
+                    try{
+                        var s=ReadWithBackup(path,key,out var backup);
+                        info=new SaveInfo(s,backup){hasPrevious=!backup&&File.Exists(path+".bak")};
+                    }catch(Exception e){Debug.LogWarning(e.Message);info=new SaveInfo(key);}
+                    info.archiveId=id;rows.Add(info);
+                }
+            }
+            if(!archives)Group(Path.Combine(root,"Worlds"),"");
+            else{
+                string folder=Path.Combine(root,"Archive");
+                if(Directory.Exists(folder))
+                    foreach(var d in Directory.GetDirectories(folder).OrderByDescending(d=>d,StringComparer.Ordinal)){
+                        string id=Path.GetFileName(d);
+                        if(id.Length<=19&&id.All(c=>c>='0'&&c<='9'))Group(d,id);
+                    }
             }
             return rows;
         }
@@ -118,25 +150,60 @@ namespace FullPower {
             if(data==null || data.key!=key)throw new InvalidDataException("世界标识不一致");
             data.Restore();return data;
         }
-        public SaveGame Load(string key,out bool backup) {
-            string path=Filename(key);
+        static SaveGame ReadWithBackup(string path,string key,out bool backup) {
             backup=false;
-            try{var s=Read(path,key);recovered.Remove(key);return s;}
+            try{return Read(path,key);}
             catch(Exception e){
                 Debug.LogWarning("读取备份 "+e.Message);
-                var game=Read(path+".bak",key);backup=true;recovered.Add(key);
+                var game=Read(path+".bak",key);backup=true;
                 return game;
             }
+        }
+        public SaveGame Load(string key,out bool backup) {
+            var game=ReadWithBackup(Filename(key),key,out backup);
+            if(backup)recovered.Add(key);else recovered.Remove(key);
+            return game;
+        }
+        public string Fork(SaveInfo row,bool previous=false){
+            string path=SourcePath(row);
+            if(previous&&!row.hasPrevious)throw new InvalidDataException("此世界没有上一版");
+            var copy=previous?Read(path+".bak",row.key):ReadWithBackup(path,row.key,out _);
+            string suffix=previous?" · 上一版":row.archiveId!=""?" · 恢复":" · 副本";
+            int limit=Math.Min(copy.name.Length,24-suffix.Length);
+            if(limit>0&&char.IsHighSurrogate(copy.name[limit-1]))limit--;
+            copy.name=copy.name.Substring(0,limit).TrimEnd()+suffix;
+            do{copy.key=Guid.NewGuid().ToString("N");}while(File.Exists(Filename(copy.key)));
+            Save(copy);
+            // No thumbnail from a newer state should be shown on a prior revision.
+            if(!previous&&!row.backup)try{
+                string thumb=Thumbnail(row);
+                if(File.Exists(thumb))File.Copy(thumb,PreviewPath(copy.key),false);
+            }catch(Exception e){Debug.LogWarning("未能复制缩略图 "+e.Message);}
+            return copy.key;
         }
         public void Rename(string key,string title){
             var s=Load(key,out _);s.name=title.Trim();Save(s);
         }
         public void Archive(string key){
             string path=Filename(key);
-            string dir=Path.Combine(root,"Archive",DateTime.UtcNow.Ticks.ToString());
+            if(!File.Exists(path)&&!File.Exists(path+".bak"))throw new FileNotFoundException("未找到世界文件");
+            long id=DateTime.UtcNow.Ticks;
+            while(Directory.Exists(ArchiveFolder(id.ToString())))id++;
+            string dir=ArchiveFolder(id.ToString());
             Directory.CreateDirectory(dir);
-            foreach(string src in new[]{path,path+".bak",PreviewPath(key)})
-                if(File.Exists(src)) File.Move(src,Path.Combine(dir,Path.GetFileName(src)));
+            var moved=new Stack<string>();
+            try{
+                foreach(string src in new[]{PreviewPath(key),path+".bak",path})
+                    if(File.Exists(src)){
+                        File.Move(src,Path.Combine(dir,Path.GetFileName(src)));
+                        moved.Push(src);
+                    }
+                recovered.Remove(key);
+            }catch{
+                foreach(var src in moved)try{File.Move(Path.Combine(dir,Path.GetFileName(src)),src);}
+                    catch(Exception e){Debug.LogWarning("无法复原归档文件 "+e.Message);}
+                throw;
+            }
         }
     }
 }

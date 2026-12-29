@@ -188,6 +188,7 @@ namespace FullPower {
             var second=disk.Load(back.key,out recovered);
             Expect(recovered&&second.factory.completed==1,"backup remains valid after first repair");
             disk.Save(second);
+            if(!sandbox)yield return VerifyArchive(second);
             var lab=SaveGame.New("沙盒",71233,true,90,legacy:true);
             StartGame(lab);
             Expect(F.creative&&F.HasTech("fusion")&&F.machines.Count==0&&F.Count("cable")==999,"isolated creative world");
@@ -207,12 +208,49 @@ namespace FullPower {
             UI.checkLabel=null;
             if(!sandbox){
                 Debug.Log("QA_LAYOUT labels="+labelCount+" overflows="+qaLabelSet.Count+" clicks="+pointerCount);
-                Expect(labelCount>5000&&pointerCount>=32,"label checks and input smoke coverage");
+                Expect(labelCount>5000&&pointerCount>=41,"label checks and input smoke coverage");
             }
             DisposeCapturePanel();
             Debug.Log("QA_FINISHED failures="+failures);
             if(sandbox){qa=false;Application.runInBackground=false;library=disk.Scan();Change("menu");}
             else Application.Quit(failures==0?0:1);
+        }
+        IEnumerator VerifyArchive(SaveGame repaired){
+            string orig=repaired.key;
+            string file=Path.Combine(disk.Root,"Worlds",orig+".json");
+            repaired.name="备份工厂";
+            disk.Save(repaired);
+            repaired.name="运行中工厂";
+            disk.Save(repaired);
+            string start=File.ReadAllText(file),previous=File.ReadAllText(file+".bak");
+            Browse("menu");
+            Expect(library.Count==1&&library[0].hasPrevious,"previous save offered");
+            PanelClick(465,693);PanelClick(836,476);
+            Expect(library.Count==2&&library[selectedWorld].name=="运行中工厂 · 副本","copy progress from world list");
+            var copy=disk.Load(library[selectedWorld].key,out _);
+            Expect(copy.key!=orig&&copy.factory.completed==repaired.factory.completed&&copy.stamps.Count==1&&copy.edits.Count==repaired.edits.Count,"cloned state includes factory and plans");
+            string cloned=copy.key;
+            PanelClick(977,693);PanelClick(836,476);
+            Expect(library.Count==1&&library[0].key==orig,"archive the copy only");
+            PanelClick(1129,584);
+            Expect(browsingArchive&&library.Count==1&&library[0].key==cloned,"archive browser opens");
+            yield return Shot("archive");
+            PanelClick(454,646);PanelClick(836,476);
+            Expect(!browsingArchive&&library.Count==2&&library[selectedWorld].key!=cloned&&disk.Scan(true).Count==1,"restore to independent slot and keep archive");
+            selectedWorld=library.FindIndex(s=>s.key==orig);
+            PanelClick(631,693);PanelClick(836,476);
+            Expect(library.Count==3&&library[selectedWorld].name=="备份工厂 · 上一版","open previous save without rolling back the current world");
+            Expect(File.ReadAllText(file)==start&&File.ReadAllText(file+".bak")==previous,"copy and restore preserve both source files");
+            yield return Shot("forks");
+            var orphan=SaveGame.New("仅存上一版",1337,false,60,true);
+            disk.Save(orphan);disk.Save(orphan);
+            string orphanFile=Path.Combine(disk.Root,"Worlds",orphan.key+".json");
+            File.Move(orphanFile,orphanFile+".moved");
+            var entry=disk.Scan().Find(s=>s.key==orphan.key);
+            Expect(entry!=null&&entry.backup&&!entry.bad&&!entry.hasPrevious,"detect standalone backup");
+            var restored=disk.Load(orphan.key,out var fromBackup);
+            disk.Save(restored);
+            Expect(fromBackup&&File.Exists(orphanFile)&&File.Exists(orphanFile+".bak"),"preserve orphaned backup after repair");
         }
         IEnumerator VerifyOldSave(string path){
             var original=JsonUtility.FromJson<SaveGame>(File.ReadAllText(path));

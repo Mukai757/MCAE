@@ -227,7 +227,7 @@ namespace FullPower {
             if(screen=="menu"){Ask("退出游戏","确定要关闭《能量全满！》吗？",()=>Application.Quit());return;}
             if(screen=="settings"){LeaveSettings();return;}
             if(screen=="create"||screen=="rename"){Change("saves");return;}
-            if(screen=="saves"){Change(returnTo);return;}
+            if(screen=="saves"){if(browsingArchive)Browse(returnTo);else Change(returnTo);return;}
             if(screen=="pause"){Change("play");return;}
             if(page!=""){Open("");return;}
             if(hideUI){hideUI=false;return;}

@@ -36,7 +36,7 @@ namespace FullPower {
             if(Event.current.type!=EventType.Repaint)return;
             if(!thumbnails.TryGetValue(save.key,out var tex)){
                 try{
-                    var path=disk.PreviewPath(save.key);
+                    var path=disk.Thumbnail(save);
                     if(File.Exists(path)&&new FileInfo(path).Length<400000){
                         tex=new Texture2D(2,2,TextureFormat.RGB24,false);
                         if(!tex.LoadImage(File.ReadAllBytes(path),true)){Destroy(tex);tex=null;}

@@ -57,14 +57,29 @@ namespace FullPower {
             Text(new Rect(372,y,40,62),"›",30,active?Bg:Accent,Mid);
             return Hit(r);
         }
-        void Browse(string back){
+        bool browsingArchive;
+        void ForkWorld(SaveInfo row,bool previous=false){
+            string action=previous?"恢复上一次保存":browsingArchive?"恢复归档":"复制进度";
+            string detail=previous?"上一次成功保存的进度":browsingArchive?"这个归档":"所选世界的完整进度";
+            Ask(action,"将"+detail+"另存为独立世界，保留原有存档与归档。",()=>{
+                try{
+                    string key=disk.Fork(row,previous);
+                    Browse(returnTo);
+                    selectedWorld=library.FindIndex(s=>s.key==key);
+                    menuScroll=Mathf.Clamp(selectedWorld-2,0,Math.Max(0,library.Count-5));
+                    Toast("已创建独立存档，选中后可直接进入");
+                }catch(Exception e){Debug.LogWarning(e.Message);Toast("未能读取此版本，原存档保留",true);}
+            });
+        }
+        void Browse(string back,bool archive=false){
             ClearThumbnails();
             returnTo=back;Change("saves");
-            library=disk.Scan();selectedWorld=library.FindIndex(a=>!a.bad);
+            browsingArchive=archive;
+            library=disk.Scan(archive);selectedWorld=library.FindIndex(a=>!a.bad);
         }
         void SaveList(){
             const int x=192;
-            Window(x,74,1056,662,"选择世界",$"本地存档   /   {library.Count} 个世界");
+            Window(x,74,1056,662,browsingArchive?"本地归档":"选择世界",$"{(browsingArchive?"归档":"存档")}   /   {library.Count} 个世界");
             var r=new Rect(x+30,159,996,414);
             int max=Math.Max(0,library.Count-5);
             if(Event.current.type==EventType.ScrollWheel && Hover(r)){
@@ -73,8 +88,8 @@ namespace FullPower {
             }
             if(library.Count==0){
                 Icon(new Rect(681,254,78,78),"map");
-                Text(new Rect(370,354,700,40),"创建你的第一座工厂",24,Ink,Mid,true);
-                Text(new Rect(370,400,700,36),"世界按种子生成。每个世界有独立的仓库、产线和研究进度。",16,Muted,Mid);
+                Text(new Rect(370,354,700,40),browsingArchive?"还没有归档的世界":"创建你的第一座工厂",24,Ink,Mid,true);
+                Text(new Rect(370,400,700,36),browsingArchive?"移入归档的世界可以在这里恢复为独立存档。":"世界按种子生成。每个世界有独立的仓库、产线和研究进度。",16,Muted,Mid);
             }
             for(int index=menuScroll;index<Math.Min(menuScroll+5,library.Count);index++){
                 var s=library[index];float y=159+(index-menuScroll)*83;
@@ -92,7 +107,7 @@ namespace FullPower {
                 var e=Event.current;
                 if(Hover(row)&&e.type==EventType.MouseDown&&e.button==0){
                     selectedWorld=index;UI.Sound();e.Use();
-                    if(e.clickCount>1&&!s.bad){RequestLoad();return;}
+                    if(e.clickCount>1&&!s.bad){if(browsingArchive)ForkWorld(s);else RequestLoad();return;}
                 }
             }
             if(max>0){
@@ -103,22 +118,32 @@ namespace FullPower {
             SaveInfo sel=has?library[selectedWorld]:null;
             bool ok=has&&!sel.bad;
             bool current=has&&inSession&&sel.key==game.key;
-            Text(new Rect(x+30,575,990,26),has?"双击世界进入   ·   重建会创建独立副本，原世界保留":"选择或创建一个世界",14,Muted);
-            if(Btn(new Rect(x+30,609,487,50),"进入选中的世界",ok,ok,18)){RequestLoad();return;}
-            if(Btn(new Rect(x+527,609,498,50),"创建新的世界",!ok,true,18)){
+            if(browsingArchive){
+                Text(new Rect(x+30,575,980,34),"双击可恢复进度。恢复会创建一个新世界，不覆盖当前世界或原有归档。",15,Muted);
+                if(Btn(new Rect(x+30,622,486,54),"恢复到世界列表",ok,ok,18)){ForkWorld(sel);return;}
+                if(Btn(new Rect(x+527,622,498,54),"返回世界列表   Esc"))Browse(returnTo);
+                return;
+            }
+            Text(new Rect(x+30,573,787,32),has?"双击进入   ·   复制进度保留工厂和库存，同种子新建会从头开始":"选择或创建一个世界",14,Muted);
+            if(Btn(new Rect(x+846,571,179,32),"查看归档",false,true,15)){Browse(returnTo,true);return;}
+            if(Btn(new Rect(x+30,611,487,48),"进入选中的世界",ok,ok,18)){RequestLoad();return;}
+            if(Btn(new Rect(x+527,611,498,48),"创建新的世界",!ok,true,18)){
                 NewGameForm(null);return;
             }
-            if(Btn(new Rect(x+30,670,238,43),"编辑名称",false,ok)){
+            if(Btn(new Rect(x+30,670,154,43),"编辑名称",false,ok)){
                 newName=sel.name;Change("rename");return;
             }
-            if(Btn(new Rect(x+279,670,238,43),"删除",false,has&&!current,16,current?"先退出正在运行的世界":null)){
-                Ask("移出世界列表","将「"+sel.name+"」移入本地归档目录？可以从 Archive 目录找回。",()=>{
+            if(Btn(new Rect(x+195,670,154,43),"复制进度",false,ok,16,"复制整座工厂，包括库存、研究、蓝图和在制工单")){ForkWorld(sel);return;}
+            if(Btn(new Rect(x+360,670,157,43),"恢复上一版",false,ok&&sel.hasPrevious,16,
+                ok&&sel.hasPrevious?"将上一次成功保存的进度单独另存":"没有更早的备份")){ForkWorld(sel,true);return;}
+            if(Btn(new Rect(x+527,670,166,43),"同种子新建",false,ok,16,"使用相同种子开新局，工厂进度从零开始")){NewGameForm(sel);return;}
+            if(Btn(new Rect(x+704,670,155,43),"移入归档",false,has&&!current,16,current?"先退出正在运行的世界":null)){
+                Ask("移出世界列表","将「"+sel.name+"」移入本地归档？之后可以点击「查看归档」恢复。",()=>{
                     try{disk.Archive(sel.key);Browse(returnTo);}
-                    catch(Exception e){Toast(e.Message,true);}
+                    catch(Exception e){Debug.LogWarning(e.Message);Toast("未能完成归档，请检查文件是否正在使用",true);}
                 });
             }
-            if(Btn(new Rect(x+527,670,244,43),"重建为副本",false,ok))NewGameForm(sel);
-            if(Btn(new Rect(x+781,670,244,43),"取消   Esc"))Escape();
+            if(Btn(new Rect(x+870,670,155,43),"返回   Esc"))Escape();
         }
         void RequestLoad(){
             if(!inSession)LoadWorld(selectedWorld);
@@ -128,7 +153,7 @@ namespace FullPower {
             creative=copy!=null&&copy.creative;
             startExample=copy!=null&&copy.showcase;
             classicStart=copy==null||copy.classic;
-            newName=copy==null?"新世界 "+(library.Count+1):copy.name+" · 副本";
+            newName=copy==null?"新世界 "+(library.Count+1):copy.name+" · 新局";
             if(newName.Length>24)newName=newName.Substring(0,24);
             seedText=copy?.seed.ToString()??"";
             newPitch=opt.angle;initialZoom=9.5f;
