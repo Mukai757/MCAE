@@ -23,9 +23,12 @@ namespace FullPower
     // The natural landscape is a deterministic function of world coordinates.
     // Cached pages are disposable. A save contains only the cells the player
     // changed, including cells explicitly mined to air.
-    internal sealed class VoxelTerrain
+    internal sealed class VoxelTerrain : IMineGround
     {
         const int Sea=62;
+        readonly Factory owner;
+        readonly Factory mine;
+        static readonly (int x,int z)[] Grove={(-7,-5),(7,-6),(-7,6),(7,6)};
         readonly uint seed;
         readonly List<BlockEdit> edits;
         readonly Dictionary<Vector3Int,int> changed=new Dictionary<Vector3Int,int>();
@@ -46,9 +49,11 @@ namespace FullPower
             new Vein(-12,4,"nickel_ore"),new Vein(9,-12,"platinum_ore")
         };
 
-        public VoxelTerrain(int mapSeed,List<BlockEdit> differences)
+        public VoxelTerrain(int mapSeed,List<BlockEdit> differences,Factory factory=null)
         {
             seed=(uint)mapSeed;
+            owner=factory;
+            mine=factory?.ModernGeology==true?factory:null;
             edits=differences??new List<BlockEdit>();
             for(int i=0;i<edits.Count;i++)
             {
@@ -58,6 +63,7 @@ namespace FullPower
                 changed[key]=i;
                 Index(i,new Vector2Int(e.x,e.z));
             }
+            factory?.BindMining(this);
         }
         void Index(int i,Vector2Int key)
         {
@@ -86,7 +92,12 @@ namespace FullPower
         {
             int dx=Math.Abs(x),dz=Math.Abs(z);
             if(dx<=8&&dz<=7)return 64;
-            if(dx<=15&&dz<=15)
+            if(mine!=null&&dx<=15&&dz<=15)
+            {
+                if(dx>=10&&Math.Abs(z-3)<=3||Math.Abs(x-3)<=3&&Math.Abs(z+12)<=3)return 64;
+                if(dx<=13&&dz<=12)return 64;
+            }
+            else if(dx<=15&&dz<=15)
                 for(int i=7;i<Landing.Length;i++)
                 {
                     var p=Landing[i];
@@ -120,6 +131,14 @@ namespace FullPower
         }
         string SurfaceAt(int x,int z,int h,uint bits,float wet)
         {
+            if(mine!=null)
+            {
+                if(x>=-6&&x<=-2&&z>=-6&&z<=-3 || x==-5&&z==-7 || x==-1&&z==-5)return "stone";
+                if(h<=Sea||h==Sea+1&&Noise(x+4,z-10,642,2)<.68f)return "sand";
+                if(Math.Abs(x)<=15&&Math.Abs(z)<=15)return "grass";
+                if(h>75||h>=71&&wet<.45f||wet<.39f&&(bits&31)==0)return "stone";
+                return wet<.19f?"sand":"grass";
+            }
             if(Math.Abs(x)<=15 && Math.Abs(z)<=15)
             {
                 for(int i=0;i<Landing.Length;i++)
@@ -167,6 +186,23 @@ namespace FullPower
         }
         void Tree(ref Column c,int x,int z)
         {
+            if(mine!=null&&Math.Abs(x)<=16&&Math.Abs(z)<=16)
+            {
+                foreach(var tree in Grove)
+                {
+                    int ax=Math.Abs(x-tree.x),az=Math.Abs(z-tree.z);
+                    if(ax>1||az>1)continue;
+                    uint crown=Hash(tree.x,tree.z,316);
+                    if(ax+az==2&&((c.bits>>4)&3)==0)return;
+                    c.TreeTrunk=ax+az==0;
+                    c.treeHeart=67+(int)(crown&1);
+                    c.treeBase=c.TreeTrunk?65:c.treeHeart;
+                    c.treeTop=c.treeHeart+1+(c.TreeTrunk||ax+az==1&&(crown&8)!=0?1:0);
+                    c.highest=Math.Max(c.highest,c.treeTop);
+                    return;
+                }
+                return;
+            }
             // One possible centre per 4x4 area with a one-cell margin for
             // the crown. Only the candidate itself decides whether it grows.
             int tileX=x>>2,tileZ=z>>2;
@@ -222,6 +258,7 @@ namespace FullPower
             if(array[slot].surface==null)array[slot]=GenerateColumn(x,z);
             return array[slot];
         }
+        public int Land(int x,int z)=>Sample(x,z).rockY;
         public string Get(int x,int y,int z)
         {
             if((uint)y>255U)return "air";
@@ -233,6 +270,14 @@ namespace FullPower
             if(y<0||y>c.highest)return "air";
             if(y==0)return "bedrock";
             if(c.HasEdits&&changed.TryGetValue(new Vector3Int(x,y,z),out int e))return edits[e].id;
+            if(mine!=null&&y<=c.rockY)
+            {
+                var body=mine.OreAt(x,y,z);
+                if(body!=null)return body.left>0?body.ore:"stone";
+                if(y==c.rockY)return c.surface;
+                if(y<c.rockY-2||c.surface=="stone")return "stone";
+                return c.surface=="sand"?"sand":"dirt";
+            }
             if(y==c.rockY)return c.surface;
             if(y>c.rockY)
             {
@@ -266,6 +311,20 @@ namespace FullPower
             return y;
         }
         public bool Untouched(int x,int y,int z)=>!changed.ContainsKey(new Vector3Int(x,y,z));
+        public string CanExcavate(int x,int y,int z,bool allowOre)
+        {
+            if(y<1)return "基岩受保护";
+            if(y>255)return "超出世界范围";
+            if(owner?.At(x,y,z)!=null)return "设备和线缆受保护";
+            if(owner?.At(x,y+1,z) is Machine m&&m.id!="cable")return "这里支撑着上方设备";
+            var id=Get(x,y,z);
+            if(id=="air")return null;
+            if(mine!=null&&Untouched(x,y,z)&&!mine.Surveyed(x,y,z))
+                return "此深度尚未测绘，请先完成区域勘探";
+            if(!allowOre&&IsOre(id))return "矿石受保护，请单独批准回收";
+            if(IsOre(id)&&owner!=null)return owner.CanDig(id);
+            return null;
+        }
         public void Set(int x,int y,int z,string id)
         {
             if(y<1||y>255)return;
@@ -275,6 +334,7 @@ namespace FullPower
             if(changed.TryGetValue(key,out int i))edits[i].id=id;
             else
             {
+                mine?.SpendBlock(x,y,z);
                 changed.Add(key,edits.Count);
                 Index(edits.Count,new Vector2Int(x,z));
                 edits.Add(new BlockEdit{x=x,y=y,z=z,id=id});

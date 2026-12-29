@@ -9,7 +9,7 @@ namespace FullPower {
         string checks;
         int failures;
         RenderTexture offscreen;
-        int qaFrames;
+        int qaFrames,qaEvents;
         void Expect(bool value,string title){
             if(!value){failures++; Debug.LogError("CHECK_FAIL "+title);}
             else Debug.Log("CHECK_OK "+title);
@@ -21,7 +21,7 @@ namespace FullPower {
             Texture2D image;
             if(sandbox)image=ScreenCapture.CaptureScreenshotAsTexture();
             else{
-                if(qaFrames==0)cam.Render();
+                if(qaFrames==0){cam.Render();CaptureOverlay();}
                 var prev=RenderTexture.active;
                 RenderTexture.active=offscreen;
                 image=new Texture2D(offscreen.width,offscreen.height,TextureFormat.RGB24,false);
@@ -47,6 +47,15 @@ namespace FullPower {
                     for(int i=0;i<200;i++)F.Tick();
                     Expect(F.completed==1&&F.Count("miner")==1&&F.orders.Count==0,"separate process completed order once");
                 }
+                var modern=new Storage(Path.Combine(Application.temporaryCachePath,"Checks",testId.ToString("N"),"Modern"));
+                var list=modern.Scan();
+                Expect(list.Count==1&&!list[0].bad,"separate process found industrial checkpoint");
+                if(list.Count==1&&!list[0].bad){
+                    StartGame(modern.Load(list[0].key,out bool backup));yield return null;
+                    Expect(!backup&&F.subnets.Count==1&&F.subnets[0].name=="冶炼专线"&&game.earthworks.running,"restore industrial network and station");
+                    for(int i=0;i<480;i++){F.Tick();SiteTick();}
+                    Expect(F.space.satellites==1&&F.subnets[0].rules.Count==2&&!game.earthworks.running&&view.Get(0,76,35)=="steel_floor","complete industrial checkpoint once");
+                }
                 Debug.Log("QA_RESUMED failures="+failures);
                 Application.Quit(failures==0?0:1);yield break;
             }
@@ -58,6 +67,7 @@ namespace FullPower {
                 offscreen=new RenderTexture(Screen.width,Screen.height,24,RenderTextureFormat.ARGB32);
                 offscreen.Create();
                 cam.targetTexture=offscreen;
+                if(Array.IndexOf(args,"-fpCaptureUI")>=0)CreateCapturePanel();
             }
             Debug.Log("QA_START rendering "+Screen.width+"x"+Screen.height+" cam "+cam.isActiveAndEnabled);
             foreach(var item in Catalog.Items)Expect(Art.Get(item.id).name==item.id,"texture "+item.id);
@@ -65,7 +75,7 @@ namespace FullPower {
             yield return Shot("menu");
             Browse("menu");yield return Shot("worlds");
             NewGameForm(null);yield return Shot("create");
-            var data=SaveGame.New("云杉谷",71233,false,60);
+            var data=SaveGame.New("云杉谷",71233,false,60,legacy:true);
             disk.Save(data);StartGame(data);yield return Shot("start");
             bool PlaceAt(string id,int x,int z)=>Put(new Vector3Int(x,65,z),id,0,false);
             Expect(PlaceAt("generator",0,0),"generator");
@@ -168,7 +178,7 @@ namespace FullPower {
             var second=disk.Load(back.key,out recovered);
             Expect(recovered&&second.factory.completed==1,"backup remains valid after first repair");
             disk.Save(second);
-            var lab=SaveGame.New("沙盒",71233,true,90);
+            var lab=SaveGame.New("沙盒",71233,true,90,legacy:true);
             StartGame(lab);
             Expect(F.creative&&F.HasTech("fusion")&&F.machines.Count==0&&F.Count("cable")==999,"isolated creative world");
             ToggleSide();
@@ -176,13 +186,16 @@ namespace FullPower {
             Expect(F.machines.Count==11&&F.Count("cable")==999,"vertical cabling");
             Expect(Put(new Vector3Int(0,255,0),"cable",0,false)&&!Put(new Vector3Int(0,0,0),"cable",0,false),"top and bottom bounds");
             if(!sandbox)yield return StressFrame();
+            yield return VerifyModern();
             Menu();
+            Debug.Log("QA_SCREEN events="+qaEvents+" repaints="+qaFrames+" offscreen="+panelPaints);
+            DisposeCapturePanel();
             Debug.Log("QA_FINISHED failures="+failures);
             if(sandbox){qa=false;Application.runInBackground=false;library=disk.Scan();Change("menu");}
             else Application.Quit(failures==0?0:1);
         }
         IEnumerator StressFrame(){
-            var stress=SaveGame.New("负载测试",6391,true,90f);
+            var stress=SaveGame.New("负载测试",6391,true,90f,legacy:true);
             stress.zoom=30;stress.x=stress.z=0;
             StartGame(stress);focusHeight=94;
             string[] pattern={"generator","cable","miner","cable","furnace","terminal","cpu","controller","assembler","cable"};

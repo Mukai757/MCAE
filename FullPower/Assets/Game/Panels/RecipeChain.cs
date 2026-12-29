@@ -25,10 +25,11 @@ namespace FullPower
         readonly Dictionary<string, int> ledger = new Dictionary<string, int>();
         readonly Dictionary<string, int> excess = new Dictionary<string, int>();
         readonly Dictionary<string, int> raw = new Dictionary<string, int>();
+        readonly Dictionary<string, int> processFluids = new Dictionary<string, int>();
         readonly HashSet<string> path = new HashSet<string>();
         bool chainVisible;
         string chainRoot;
-        int chainBatch, chainMode;
+        int chainBatch, chainMode, rawPage, treeFrame = -1;
 
         void Expand(string id, int amount, int depth, bool end, int guides)
         {
@@ -63,6 +64,13 @@ namespace FullPower
                 return;
             }
             node.batches = (amount + recipe.count - 1) / recipe.count;
+            int fluidUnits = Factory.FluidCost(recipe.id);
+            if (fluidUnits > 0)
+            {
+                string fluid = Factory.FluidFor(recipe.id);
+                processFluids.TryGetValue(fluid, out int prior);
+                processFluids[fluid] = prior + node.batches * fluidUnits;
+            }
             chain.Add(node);
             int next = end ? guides : guides | 1 << depth;
             for (int i = 0; i < recipe.cost.Count; i++)
@@ -79,29 +87,52 @@ namespace FullPower
             int batch = Strip(new Rect(DX, Top + 118, 212, 34), chainBatch, ChainChoices);
             int mode = Strip(new Rect(DX + 225, Top + 118, 228, 34), chainMode, ChainModes);
             if (Btn(new Rect(DX + DW - 155, Top + 118, 155, 34), "收起配方链", false, true, 15)) chainVisible = false;
-            if (batch != chainBatch || mode != chainMode || chainRoot != recipe.id) chainScroll.Reset();
+            bool changed = batch != chainBatch || mode != chainMode || chainRoot != recipe.id;
+            if (changed)
+            {
+                chainScroll.Reset();
+                rawPage = 0;
+            }
             chainRoot = recipe.id;
             chainBatch = batch;
             chainMode = mode;
             int qty = ChainAmounts[batch] * recipe.count;
-            chain.Clear();
-            raw.Clear();
-            path.Clear();
-            ledger.Clear();
-            excess.Clear();
-            Expand(recipe.id, qty, 0, true, 0);
+            // One materialization per logical frame, even with many IMGUI events.
+            if (changed || treeFrame != Time.frameCount)
+            {
+                treeFrame = Time.frameCount;
+                chain.Clear();
+                raw.Clear();
+                processFluids.Clear();
+                path.Clear();
+                ledger.Clear();
+                excess.Clear();
+                Expand(recipe.id, qty, 0, true, 0);
+            }
 
-            Label(DX, Top + 168, 92, mode == 0 ? "原矿总量" : "原矿缺口", Ink);
-            if (raw.Count == 0) Text(new Rect(DX + 96, Top + 166, DW - 96, 28), "现有库存足够，无需额外采矿。", 15, Accent);
+            Label(DX, Top + 168, 92, mode == 0 ? "原料总量" : "原料缺口", Ink);
+            if (raw.Count == 0) Text(new Rect(DX + 96, Top + 166, DW - 96, 28), "库存已覆盖所需原料。", 15, Accent);
+            const int perPage = 6;
+            int pages = Math.Max(1, (raw.Count + perPage - 1) / perPage);
+            rawPage = Math.Min(rawPage, pages - 1);
+            if (pages > 1)
+            {
+                if (Btn(new Rect(DX + DW - 120, Top + 163, 31, 30), "‹", false, rawPage > 0)) rawPage--;
+                Text(new Rect(DX + DW - 89, Top + 163, 58, 30), (rawPage + 1) + " / " + pages, 14, Muted, TextAnchor.MiddleCenter);
+                if (Btn(new Rect(DX + DW - 31, Top + 163, 31, 30), "›", false, rawPage < pages - 1)) rawPage++;
+            }
             int slot = 0;
-            float span = Math.Min(97f, (DW - 95) / Math.Max(raw.Count, 1));
+            float span = pages > 1 ? 72 : 92;
             foreach (var req in raw)
             {
-                float x = DX + 95 + span * slot++;
+                int index = slot++;
+                if (index / perPage != rawPage) continue;
+                float x = DX + 95 + span * (index % perPage);
                 Icon(new Rect(x, Top + 166, 24, 24), req.Key);
                 Color c = mode == 1 || F.Count(req.Key) < req.Value ? Gold : Ink;
-                Text(new Rect(x + 26, Top + 164, span - 26, 28), req.Value.ToString(), span < 65 ? 13 : 15, c);
-                if (Hover(new Rect(x, Top + 164, span, 28))) Tip($"{Name(req.Key)} × {Num(req.Value)}    /    可用 {Num(F.Count(req.Key))}");
+                Text(new Rect(x + 26, Top + 164, span - 26, 28), req.Value.ToString(), req.Value >= 10000 ? 13 : 15, c);
+                if (Hit(new Rect(x, Top + 164, span, 28), true, $"{Name(req.Key)} × {Num(req.Value)}    /    可用 {Num(F.Count(req.Key))}"))
+                    ShowItem(req.Key);
             }
             Divider(DX, Top + 203, DW);
             Label(DX, Top + 210, 238, "物品与依赖");
@@ -136,14 +167,23 @@ namespace FullPower
                 Text(new Rect(459, row.y, row.width - 463, row.height), how, 14, n.cyclic ? Red : open == 0 ? Accent : n.recipe == null ? Gold : Ink);
                 if (Hit(row, true, n.recipe == null ? "查看矿区地图" : $"每批产出 {n.recipe.count} 件，点击查看直接配方。"))
                 {
-                    if (n.recipe == null) Go("map");
+                    if (n.recipe == null && Catalog.IsOre(n.id)) Go("map");
+                    else if (n.recipe == null) ShowItem(n.id);
                     else ToRecipe(n.id);
                 }
             }
             chainScroll.End();
             Divider(DX, Bottom - 80, DW);
-            Text(new Rect(DX, Bottom - 66, DW - 212, 48), mode == 0 ? "忽略库存，按整批展开。多出的零件可供后续步骤使用。" :
-                "先用上一步的余料，再抵扣库存。终端会在提交时重新计算。", 15, Muted, TextAnchor.MiddleLeft, false, true);
+            if (processFluids.Count == 0)
+                Text(new Rect(DX, Bottom - 66, DW - 212, 48), mode == 0 ? "忽略库存，按整批展开。多出的零件可供后续步骤使用。" :
+                    "先用上一步的余料，再抵扣库存。终端会在提交时重新计算。", 15, Muted, TextAnchor.MiddleLeft, false, true);
+            else
+            {
+                string fluids = "还需管网供给";
+                foreach (var entry in processFluids) fluids += "    " + Name(entry.Key) + " × " + Num(entry.Value);
+                Text(new Rect(DX, Bottom - 69, DW - 216, 25), fluids, 14, Blue);
+                Text(new Rect(DX, Bottom - 43, DW - 216, 25), "流体由加工设备就地取用，不计入共享仓库抵扣。", 14, Muted);
+            }
             if (Btn(new Rect(DX + DW - 202, Bottom - 64, 202, 42), "预览工单   × " + qty, true)) PrepareOrder(recipe.id, qty);
         }
     }

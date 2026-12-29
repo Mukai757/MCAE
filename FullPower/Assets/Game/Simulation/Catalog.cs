@@ -41,7 +41,7 @@ namespace FullPower
     }
 
     /// <summary>Immutable during play. Save files contain IDs only; the order of these lists defines the catalogue UI.</summary>
-    public static class Catalog
+    public static partial class Catalog
     {
         public static readonly List<ItemDef> Items = new List<ItemDef>();
         public static readonly List<Recipe> Recipes = new List<Recipe>();
@@ -163,6 +163,10 @@ namespace FullPower
             T("turbo", "流水线加速", "processor", "装配机的加工速度提高 50%，同时适用于常驻配方和工单。", 35, "parallel metallurgy", S("processor", 2), S("alloy", 4));
             T("fusion", "聚能工程", "core", "解锁聚能核心。追踪终章任务，用一笔工单完成最终装配。", 45, "channels storage", S("battery", 2), S("processor", 2), S("platinum_ingot", 2));
 
+            RegisterMining();
+            RegisterUpgrades();
+            RegisterIndustry();
+            RegisterSurvival();
             const string first = "01 · 第一束电", craft = "02 · 自动派工", expand = "03 · 扩建网络", final = "04 · 能量全满";
             Q(first, "power", "接通电源", "generator", 1, "把发电机放在铜铁矿之间。设备相邻或经线缆连接即可通电。", S("cable", 12));
             Q(first, "dig", "双矿开采", "miner", 2, "在铁矿和铜矿上各放一台采矿机并接通电源。每种原矿各产出一次即可。", S("iron_ingot", 2), S("copper_ingot", 1));

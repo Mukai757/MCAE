@@ -36,6 +36,10 @@ namespace FullPower
         bool entering;
 
         public Panels(GameApp app) => this.app = app;
+        public void OrderItem(string id)=>ToOrder(id);
+        public void BrowseRecipe(string id)=>ToRecipe(id);
+        public void ResearchItem(string id)=>ToTech(id);
+        public void BrowseBuild(string id)=>ToBuild(id);
 
         // HUD links open on the exact row shown in the status strip.
         public void ShowOrder(int number)
@@ -76,7 +80,7 @@ namespace FullPower
             int index = Array.IndexOf(Pages, page);
             if (index < 0 || F == null) return;
             entering = lastPage != page || lastDraw < Time.frameCount - 1 ||
-                (index == 7 && previousTarget != target);
+                ((index == 7 || index == 2) && previousTarget != target);
             if (entering)
             {
                 GUI.FocusControl(null);
@@ -86,7 +90,7 @@ namespace FullPower
             lastDraw = Time.frameCount;
             Box(new Rect(X + 5, Y + 6, W, H), new Color(0, 0, 0, .35f));
             Box(new Rect(X, Y, W, H), Bg);
-            Box(new Rect(X, Y, W, 70), Panel);
+            Skin(new Rect(X, Y, W, 70), "panel");
             Border(new Rect(X, Y, W, H), Edge);
             Box(new Rect(X, Y + 1, 4, 68), Accent);
             Icon(new Rect(L, Y + 17, 36, 36), index < 7 ? GameApp.Signals[index] : target?.id ?? "miner");
@@ -117,7 +121,7 @@ namespace FullPower
             {
                 case "build": DrawBuild(); break;
                 case "inventory": DrawInventory(); break;
-                case "craft": DrawCraft(); break;
+                case "craft": DrawCraft(target); break;
                 case "terminal": DrawTerminal(); break;
                 case "machine": DrawMachine(target); break;
                 case "quests": DrawQuests(); break;

@@ -37,7 +37,7 @@ public static class Ship {
         EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(path,true)};
         PlayerSettings.companyName="Mukai";
         PlayerSettings.productName="FullPower";
-        PlayerSettings.bundleVersion="0.9.0";
+        PlayerSettings.bundleVersion="1.0.0";
         PlayerSettings.defaultScreenWidth=1440;
         PlayerSettings.defaultScreenHeight=810;
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;

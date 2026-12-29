@@ -12,27 +12,33 @@ namespace FullPower
         readonly PanelScroll deviceScroll = new PanelScroll(), recipeScroll = new PanelScroll();
         readonly List<Machine> devices = new List<Machine>();
         readonly List<Recipe> machineRecipes = new List<Recipe>();
-        string deviceQuery = "", recipeFocus, targetText;
+        string deviceQuery = "", recipeQuery = "", recipeFocus, targetText;
         int targetDevice = -1;
-        int deviceFilter, recipeFilter;
+        int deviceFilter, recipeFilter, bayFocus;
+        int requestedBay = -1;
+        Machine focusMachine;
+        const float DeviceListW = 310, DeviceX = L + DeviceListW + 28, DeviceW = R - 16 - DeviceX;
 
-        void ToMachine(Machine target, string recipe = null)
+        void ToMachine(Machine target, string recipe = null, int bay = -1)
         {
             deviceFilter = 0;
             recipeFilter = 0;
             recipeFocus = recipe;
-            deviceQuery = "";
+            requestedBay = bay;
+            focusMachine = target;
+            deviceQuery = recipeQuery = "";
             Go("machine", target);
         }
 
         static string Coords(Machine m) => $"X {m.x}   Y {m.y}   Z {m.z}";
-        static bool Fault(Machine m) =>
-            !m.online || m.rate < 1 || !m.connected && (m.patterns.Count > 0 || m.id == "cpu" || m.id == "controller");
+        static bool Fault(Machine m) => !m.enabled || (m.id != "workbench" && m.id != "kiln" && m.id != "pipe" &&
+            (!m.online || m.rate < .9999f || !m.connected && (m.patterns.Count > 0 || m.id == "cpu" || m.id == "controller")));
 
         void DeviceList(Machine target)
         {
-            string query = Search(PadX, Top + 16, PadW, deviceQuery, "按设备名称或编号搜索");
-            int filter = Strip(new Rect(PadX, Top + 62, PadW, 34), deviceFilter, DeviceFilters);
+            const float x = L + 14, w = DeviceListW - 28;
+            string query = ConsoleSearch(x, Top + 14, w, deviceQuery, "设备名、编号或英文 ID");
+            int filter = Strip(new Rect(x, Top + 60, w, 34), deviceFilter, DeviceFilters);
             if (query != deviceQuery || filter != deviceFilter)
             {
                 deviceQuery = query;
@@ -49,27 +55,35 @@ namespace FullPower
                 if (m == target) selected = devices.Count;
                 devices.Add(m);
             }
-            Rect area = new Rect(PadX, Top + 109, PadW, Height - 157);
-            Text(new Rect(PadX, Bottom - 43, PadW, 34), $"筛选结果   {devices.Count} / {F.machines.Count} 台", 14, Muted);
+            Rect area = new Rect(x, Top + 106, w, Height - 151);
+            Text(new Rect(x, Bottom - 42, w, 31), $"筛选结果   {devices.Count} / {F.machines.Count} 台", 14, Muted);
             if (devices.Count == 0)
             {
-                Empty(area, "没有符合条件的设备", filter == 3 ? "可以切回全部设备查看各电网运行情况。" : "切换分类或清空搜索。");
+                Empty(area, "没有符合条件的设备", filter == 3 ? "可切回全部设备查看各电网运行情况。" : "切换分类或清空搜索。");
                 return;
             }
-            const float pitch = 60;
+            const float pitch = 59;
             if (entering) deviceScroll.Reveal(selected, pitch, area.height);
-            deviceScroll.Begin(area, devices.Count * pitch - 6, Bg, Accent);
+            deviceScroll.Begin(area, devices.Count * pitch - 5, Bg, Accent);
             int last = deviceScroll.Last(pitch, devices.Count);
             for (int i = deviceScroll.First(pitch); i < last; i++)
             {
                 var m = devices[i];
                 Color tone = !m.enabled ? Muted : Fault(m) ? Gold : m.active ? Accent : Ink;
-                var row = new Rect(0, deviceScroll.Y(i, pitch), deviceScroll.Width, pitch - 6);
-                string state = m.status != null && m.status.Length > 7 ? m.status.Substring(0, 6) + "…" : m.status;
-                if (ListItem(row, m == target, m.id, Name(m.id) + "   #" + m.uid, Coords(m), state, tone, m.status + "   /   " + (m.grid > 0 ? "电网 #" + m.grid : "未接入")))
+                var row = new Rect(0, deviceScroll.Y(i, pitch), deviceScroll.Width, pitch - 5);
+                bool on = m == target;
+                Skin(row, on ? "active" : Hover(row) ? "button" : "slot");
+                Icon(new Rect(11, row.y + 11, 32, 32), m.id);
+                Text(new Rect(53, row.y + 4, row.width - 64, 23), Name(m.id) + "   #" + m.uid, 15, on ? Accent : Ink, TextAnchor.MiddleLeft, true);
+                string state = m.status ?? "";
+                if (state.Length > 8) state = state.Substring(0, 7) + "…";
+                Text(new Rect(53, row.y + 27, 112, 21), state, 13, tone);
+                Text(new Rect(row.xMax - 93, row.y + 27, 81, 21), m.grid > 0 ? "网 " + m.grid : "未接入", 13, Muted, TextAnchor.MiddleRight);
+                if (Hit(row, true, Coords(m) + "\n" + m.status + "    /    " + (m.grid > 0 ? "电网 #" + m.grid : "未接入")))
                 {
                     recipeFocus = null;
                     recipeFilter = 0;
+                    recipeQuery = "";
                     Go("machine", m);
                 }
             }
@@ -78,68 +92,92 @@ namespace FullPower
 
         void DrawMachine(Machine m)
         {
-            Split();
+            Skin(new Rect(L, Top, DeviceListW, Height), "panel");
+            Skin(new Rect(DeviceX - 16, Top, DeviceW + 32, Height), "panel");
             if (m == null || F.At(m.x, m.y, m.z) != m)
             {
                 Empty(new Rect(L, Top, Width, Height), "找不到设备", "这台设备已拆除。可从建造页重新放置。");
+                if (Btn(new Rect(L + Width / 2 - 88, Top + 355, 176, 40), "打开建造目录")) Go("build");
                 return;
             }
+            if (entering || targetDevice != m.uid)
+            {
+                if (focusMachine != m) recipeFocus = null;
+                targetText = m.target.ToString();
+                targetDevice = m.uid;
+                bayFocus = 0;
+                for (int i = 0; i < m.Stations; i++)
+                    if (m.BayProduct(i) != "" && (m.BayProduct(i) == recipeFocus || m.BayActive(i) && recipeFocus == null))
+                    { bayFocus = i; break; }
+                if (focusMachine == m && requestedBay >= 0) bayFocus = requestedBay;
+                focusMachine = null;
+                requestedBay = -1;
+            }
+            bayFocus = Mathf.Clamp(bayFocus, 0, m.Stations - 1);
             DeviceList(m);
-            bool station = m.id == "assembler" || m.id == "furnace";
-            bool production = station || m.id == "miner";
+            bool station = Factory.CanExpand(m);
+            bool production = Factory.CanUpgrade(m);
             Color tone = !m.enabled ? Muted : Fault(m) ? Gold : Accent;
-            Icon(new Rect(DX, Top + 20, 48, 48), m.id);
-            Text(new Rect(DX + 64, Top + 15, 306, 30), Name(m.id) + "   #" + m.uid, 22, Ink, TextAnchor.MiddleLeft, true);
-            Text(new Rect(DX + 64, Top + 45, 380, 24), Coords(m) + (m.grid > 0 ? "     /     电网 " + m.grid : "     /     未接入"), 14, Muted);
-            string tag = m.status ?? "";
-            if (tag.Length < 14) Badge(DX + DW - 202, Top + 24, 202, tag, tone, 34);
-            else Text(new Rect(DX + DW - 252, Top + 14, 252, 54), tag, 15, tone, TextAnchor.MiddleRight, true, true);
-            const float span = (DW + 8) / 3;
-            Metric(DX, Top + 84, span - 8, "电网供给 / 需求  (kW)", m.supply + " / " + m.demand, m.rate < 1 ? Gold : Accent);
-            Metric(DX + span, Top + 84, span - 8, "频道占用 / 容量", m.channels + " / " + m.channelLimit, !m.connected && m.terminal ? Gold : Blue);
-            if (production) DrawTarget(m, DX + 2 * span, Top + 84, span - 8);
-            else Metric(DX + 2 * span, Top + 84, span - 8, "电网并行工单位", m.cpus.ToString());
+            const float x = DeviceX, w = DeviceW;
+            Skin(new Rect(x, Top + 12, 50, 50), "slot");
+            Icon(new Rect(x + 6, Top + 18, 38, 38), m.id);
+            Text(new Rect(x + 64, Top + 8, 282, 30), Name(m.id) + "   #" + m.uid, 20, Ink, TextAnchor.MiddleLeft, true);
+            Text(new Rect(x + 64, Top + 39, 285, 24), Coords(m), 14, Muted);
+            var network = new Rect(x + 345, Top + 9, 238, 54);
+            Text(new Rect(network.x, network.y, network.width, 27),
+                "电网 " + m.grid + "    频道 " + m.channels + "/" + m.channelLimit, 14, Blue);
+            Text(new Rect(network.x, network.y + 28, network.width, 24),
+                "供需 " + StockText(m.supply) + " / " + StockText(m.demand) + " kW", 14, m.supply < m.demand ? Gold : Muted);
+            if (Hover(network)) Tip("电网总供给 " + Num(m.supply) + " kW\n电网总需求 " + Num(m.demand) +
+                " kW\n并行工单位 " + m.cpus + "    频道 " + m.channels + " / " + m.channelLimit);
+            var status = new Rect(x + w - 185, Top + 12, 185, 50);
+            string label = !m.enabled ? "已关闭" : string.IsNullOrEmpty(m.status) ? "待命" : m.status;
+            Box(status, Tint(tone, .09f));
+            Box(new Rect(status.x, status.y, 3, status.height), tone);
+            Text(new Rect(status.x + 9, status.y, status.width - 16, status.height), label, 15, tone, TextAnchor.MiddleCenter, true, true);
+            if (Hover(status)) Tip(label);
+
             if (production)
             {
-                string work = m.id == "miner" ? Name(m.ore) : m.product != "" ? Name(m.product) : Mode(m.selected);
-                string source = m.job != 0 ? "工单 #" + m.job : m.id == "miner" ? "开采" : "常驻";
-                Text(new Rect(DX, Top + 161, DW - 323, 29), source + "    /    " + work, 16, Ink, TextAnchor.MiddleLeft, true);
-                Text(new Rect(DX + DW - 323, Top + 161, 323, 29), "利用率 " + m.utilization.ToString("P0") + "    ·    产出 " + Num(m.made) + "    ·    " + m.progress.ToString("P0"), 15, tone, TextAnchor.MiddleRight);
-                Bar(new Rect(DX, Top + 194, DW, 6), m.progress, tone);
+                Workstations(m);
+                DrawTarget(m);
+                if (station) DrawPrograms(m);
+                else DrawNetwork(m);
             }
-            if (station) DrawPrograms(m);
             else DrawNetwork(m);
-            Divider(DX, Bottom - 79, DW);
-            float y = Bottom - 64;
-            if (Btn(new Rect(DX, y, 116, 42), m.enabled ? "关闭设备" : "开启设备", !m.enabled, true, 15, "关闭后设备停止工作，也不再传导电力和信号"))
+
+            Divider(x, Bottom - 72, w);
+            float y = Bottom - 58;
+            if (Btn(new Rect(x, y, 112, 42), m.enabled ? "关闭设备" : "开启设备", !m.enabled, true, 15,
+                "关闭后设备停止工作，也不再传导电力和信号"))
                 Feedback(F.Toggle(m), m.enabled ? "设备已开启" : "设备已关闭");
-            if (Btn(new Rect(DX + 126, y, 124, 42), "旋转  " + (90 * m.rot) + "°", false, true, 15))
+            if (Btn(new Rect(x + 120, y, 117, 42), "旋转  " + (90 * m.rot) + "°", false, true, 15))
                 Feedback(F.Rotate(m), "已旋转设备");
-            if (Btn(new Rect(DX + 260, y, 149, 42), "定位到地图", false, true, 15)) app.Focus(m);
-            if (Btn(new Rect(DX + DW - 192, y, 192, 42), m.job > 0 ? "查看工单  #" + m.job : "打开合成终端", true, true, 16))
+            if (Btn(new Rect(x + 245, y, 84, 42), "定位", false, true, 15)) app.Focus(m);
+            string product = Intent(m, bayFocus);
+            if (Btn(new Rect(x + 337, y, 142, 42), "查看生产统计", false, true, 15))
+                ToStats(string.IsNullOrEmpty(product) ? m.id : product);
+            int job = m.BayJob(bayFocus);
+            if (job == 0) for (int i = 0; i < m.Stations; i++) if (m.BayJob(i) > 0) { job = m.BayJob(i); break; }
+            if (Btn(new Rect(x + w - 282, y, 282, 42), job > 0 ? "查看工单  #" + job : "打开合成终端", true, true, 16))
             {
-                if (m.job > 0) ShowOrder(m.job);
+                if (job > 0) ShowOrder(job);
                 else Go("terminal");
             }
         }
 
-        static string Mode(string id) => id == "*" ? "轮换加工" : string.IsNullOrEmpty(id) ? "仅执行工单" : Name(id);
+        static string Mode(string id) => id == "*" ? "轮换加工" : string.IsNullOrEmpty(id) || id == "-" ? "仅执行工单" : Name(id);
 
-        void DrawTarget(Machine m, float x, float y, float width)
+        void DrawTarget(Machine m)
         {
-            if (entering || targetDevice != m.uid)
-            {
-                targetText = m.target.ToString();
-                targetDevice = m.uid;
-            }
-            Rect r = new Rect(x, y, width, 68);
-            Box(r, Bg);
-            Text(new Rect(x + 10, y + 3, width - 20, 22), "补货目标   ·   0 不限", 14, Muted);
+            const float x = DeviceX + DeviceW - 282, y = Top + 225;
             const string hint = "每种产物的可用库存低于目标时才会开始下一批。\n设为 0 不限产量，自动工单始终优先。";
-            if (Hover(r)) Tip(hint);
-            targetText = UI.Input(new Rect(x + 9, y + 28, width - 88, 32), targetText, "0", 6);
+            if (Hover(new Rect(x, y, 282, 34))) Tip(hint);
+            Text(new Rect(x, y, 111, 34), "补货 · 0 不限", 14, Muted, TextAnchor.MiddleRight);
+            targetText = UI.Input(new Rect(x + 119, y, 88, 34), targetText, "0", 6);
             bool valid = int.TryParse(targetText, out int n) && n >= 0 && n <= 999999;
-            if (Btn(new Rect(x + width - 73, y + 28, 64, 32), valid && n == m.target ? "生效中" : "设置", false, valid && n != m.target, 14, valid ? hint : "请输入 0 到 999999 的整数"))
+            if (Btn(new Rect(x + 214, y, 68, 34), valid && n == m.target ? "生效中" : "设置", false, valid && n != m.target, 14,
+                valid ? hint : "请输入 0 到 999999 的整数"))
             {
                 Feedback(F.SetTarget(m, n), n > 0 ? "补货目标已设为 " + n : "已取消库存上限");
                 targetText = m.target.ToString();
@@ -148,22 +186,36 @@ namespace FullPower
 
         void DrawPrograms(Machine m)
         {
-            const float top = Top + 214;
-            Text(new Rect(DX, top, 285, 34), "空闲时   " + Mode(m.selected), 15, Ink);
-            if (Btn(new Rect(DX + DW - 309, top, 148, 34), "只执行工单", false, m.selected != "", 14, "关闭常驻生产，只处理自动化工单"))
+            const float x = DeviceX, w = DeviceW, y = Top + 268;
+            Divider(x, y - 5, w);
+            string mode = Mode(m.selected);
+            bool overrides = false;
+            for (int i = 0; i < m.Stations; i++) if (!string.IsNullOrEmpty(m.BayRecipe(i))) { overrides = true; break; }
+            var caption = new Rect(x, y, 190, 33);
+            Text(caption, (overrides ? "默认   " : "空闲时   ") + mode, 15, Ink);
+            if (Hover(caption)) Tip(overrides ? "已单独配置的工位会优先使用自己的设置。进入工位派工可单独更改。" : "机器优先处理自动化工单。");
+            if (Btn(new Rect(x + 190, y, 109, 33), "只执行工单", false, m.selected != "", 14, "所有跟随默认策略的工位停止常驻生产"))
                 Feedback(F.SetRecipe(m, ""), "已关闭常驻生产");
-            if (Btn(new Rect(DX + DW - 150, top, 150, 34), "轮换加工", false, m.selected != "*", 14, "按配方轮换消耗共享库存，工单优先"))
+            if (Btn(new Rect(x + 305, y, 100, 33), "轮换加工", false, m.selected != "*", 14, "按配方轮换消耗共享库存，工单优先"))
                 Feedback(F.SetRecipe(m, "*"), "已启用轮换加工");
-            var filters = new Rect(DX, top + 44, 302, 34);
-            int next = Strip(filters, recipeFilter, RecipeFilters);
-            if (recipeFilter != next) { recipeScroll.Reset(); recipeFocus = null; }
-            recipeFilter = next;
-            Text(new Rect(DX + 310, top + 44, 174, 34), "已登记 " + m.patterns.Count + "   空白 " + F.Count("pattern"), 14, Muted, TextAnchor.MiddleCenter);
+            var amount = new Rect(x + 413, y, 211, 33);
+            Text(amount, "已登记 " + m.patterns.Count + "   空白 " + StockText(F.Count("pattern")), 14, Muted, TextAnchor.MiddleCenter);
+            if (Hover(amount)) Tip("本机样板 " + m.patterns.Count + " 种\n可用空白样板 " + Num(F.Count("pattern")) + " 张");
             bool unlocked = F.HasTech("automation");
-            if (Btn(new Rect(DX + DW - 155, top + 44, 155, 34), unlocked ? "制作空白样板" : "解锁自动派工", false, true, 14))
+            if (Btn(new Rect(x + w - 144, y, 144, 33), unlocked ? "制作空白样板" : "解锁自动派工", false, true, 14))
             {
                 if (unlocked) ToRecipe("pattern");
                 else ToTech("automation");
+            }
+
+            int next = Strip(new Rect(x, y + 42, 358, 34), recipeFilter, RecipeFilters);
+            string query = ConsoleSearch(x + 368, y + 41, w - 368, recipeQuery, "搜索产物或原料");
+            if (recipeFilter != next || query != recipeQuery)
+            {
+                recipeScroll.Reset();
+                recipeFocus = null;
+                recipeFilter = next;
+                recipeQuery = query;
             }
             machineRecipes.Clear();
             int reveal = -1;
@@ -171,22 +223,29 @@ namespace FullPower
             {
                 if (r.machine != m.id) continue;
                 if (recipeFilter > 0 && m.patterns.Contains(r.id) != (recipeFilter == 1)) continue;
+                if (!Match(r.name, query) && !Match(r.id, query))
+                {
+                    bool found = false;
+                    foreach (var c in r.cost)
+                        if (Match(Name(c.id), query) || Match(c.id, query)) { found = true; break; }
+                    if (!found) continue;
+                }
                 if (r.id == recipeFocus || string.IsNullOrEmpty(recipeFocus) && m.selected == r.id) reveal = machineRecipes.Count;
                 machineRecipes.Add(r);
             }
-            Rect area = new Rect(DX, top + 88, DW, 164);
+            Rect area = new Rect(x, Top + 352, w, 132);
             if (machineRecipes.Count == 0)
             {
-                Empty(area, "没有符合条件的配方", "在全部配方中登记样板，设备就能接收匹配的工单。");
+                Empty(area, "没有符合条件的配方", "清空搜索或切回全部配方。登记样板后，接入终端即可接单。");
                 return;
             }
-            const float pitch = 55;
+            const float pitch = 45;
             if (entering)
             {
                 recipeScroll.Reset();
                 recipeScroll.Reveal(reveal, pitch, area.height);
             }
-            recipeScroll.Begin(area, machineRecipes.Count * pitch - 5, Bg, Accent);
+            recipeScroll.Begin(area, machineRecipes.Count * pitch - 3, Bg, Accent);
             int last = recipeScroll.Last(pitch, machineRecipes.Count);
             bool canPattern = F.CanPattern(m);
             for (int i = recipeScroll.First(pitch); i < last; i++)
@@ -195,26 +254,28 @@ namespace FullPower
                 bool registered = m.patterns.Contains(r.id);
                 bool chosen = m.selected == r.id;
                 bool locked = !F.Unlocked(r.id);
-                float y = recipeScroll.Y(i, pitch);
-                float w = recipeScroll.Width;
-                var row = new Rect(0, y, w, 50);
-                Box(row, chosen ? Tint(Accent) : r.id == recipeFocus ? Tint(Blue) : Bg);
-                Icon(new Rect(11, y + 10, 30, 30), r.id);
-                Text(new Rect(53, y + 3, w - 327, 25), r.name, 16, chosen ? Accent : Ink, TextAnchor.MiddleLeft, true);
-                Text(new Rect(53, y + 27, w - 328, 20), locked ? "待研究   " + Name(r.tech) : $"{r.count} 件 / 批    ·    基础耗时 {r.seconds:0.#} 秒", 14, locked ? Gold : Muted);
-                if (Hit(new Rect(0, y, w - 284, 50), true, "点击查看材料清单")) ToRecipe(r.id);
+                float top = recipeScroll.Y(i, pitch), width = recipeScroll.Width;
+                var row = new Rect(0, top, width, 42);
+                Skin(row, chosen ? "active" : r.id == recipeFocus || Hover(row) ? "button" : "slot");
+                Icon(new Rect(10, top + 7, 28, 28), r.id);
+                Text(new Rect(49, top, 166, 42), r.name, 15, chosen ? Accent : Ink, TextAnchor.MiddleLeft, true);
+                Text(new Rect(218, top, width - 489, 42), locked ? "待研究   " + Name(r.tech) :
+                    $"{r.count} 件 / 批    ·    基础耗时 {r.seconds:0.#} 秒", 14, locked ? Gold : Muted);
+                if (Hit(new Rect(0, top, width - 266, 42), true, "点击查看材料清单")) ToRecipe(r.id);
                 if (locked)
                 {
-                    if (Btn(new Rect(w - 140, y + 8, 130, 34), "查看研究", false, true, 14)) ToTech(r.tech);
+                    if (Btn(new Rect(width - 136, top + 5, 124, 32), "查看研究", false, true, 14)) ToTech(r.tech);
                     continue;
                 }
-                if (Btn(new Rect(w - 280, y + 8, 130, 34), chosen ? "停止常驻" : "持续生产", false, true, 14, chosen ? "只执行工单" : "持续从共享库存取料，工单优先"))
+                if (Btn(new Rect(width - 265, top + 5, 123, 32), chosen ? "停止常驻" : "持续生产", false, true, 14,
+                    chosen ? "只执行工单" : "持续从共享库存取料，工单优先"))
                 {
                     recipeFocus = r.id;
                     Feedback(F.SetRecipe(m, chosen ? "" : r.id), chosen ? "常驻生产已停止" : "常驻生产   " + r.name);
                 }
-                string help = !canPattern ? "需要研究自动派工" : registered ? "取消登记，返还一张空白样板" : "登记将消耗一张空白样板，接通终端后可自动接单";
-                if (Btn(new Rect(w - 140, y + 8, 130, 34), registered ? "取回样板" : "登记样板", registered, canPattern, 14, help))
+                string help = !canPattern ? "需要研究自动派工" : registered ? "取消登记，返还一张空白样板" :
+                    "登记将消耗一张空白样板，接通终端后可自动接单";
+                if (Btn(new Rect(width - 136, top + 5, 124, 32), registered ? "取回样板" : "登记样板", registered, canPattern, 14, help))
                 {
                     recipeFocus = r.id;
                     Feedback(F.TogglePattern(m, r.id), registered ? "已取回样板" : "已登记   " + r.name);
@@ -225,30 +286,67 @@ namespace FullPower
 
         void DrawNetwork(Machine m)
         {
+            const float x = DeviceX, w = DeviceW;
             bool miner = m.id == "miner";
-            float y = miner ? Top + 224 : Top + 177;
+            bool generator = m.id == "generator" || m.id == "solar_panel" || m.id == "coal_generator";
+            float y = miner ? Top + 268 : Top + 79;
             string info = Catalog.Item(m.id)?.desc ?? "";
-            if (miner) info = (m.deepSeam ? "原生深矿    ·    " : "普通矿脉    ·    ") + "每批 " + (1+(F.HasTech("extraction")?1:0)+(m.deepSeam?1:0)) + " 份。满功率每 2.5 秒一批。" +
-                (m.deepSeam ? "产出同时计入深层勘探记录。" : "在地图中查找 Y 32 及以下的原生富矿。");
+            if (miner)
+            {
+                string geology = m.deepSeam ? "原生深矿" : "普通矿脉";
+                if (m.seam != null)
+                    geology += "    ·    钻位 " + m.seam.drills + "/" + m.seam.slots +
+                        (F.ScanLevel >= 3 ? "    剩余 " + Num(m.seam.left) + " 份" : "");
+                info = geology + "    ·    每批最多 " + OreBatch(m) + " 份，基础耗时 2.5 秒。" +
+                    (m.deepSeam ? "产出计入深层勘探记录。" : "Y 32 及以下的原生富矿有额外产出。");
+            }
             if (m.id == "generator" && m.capacity > 80) info = $"储能技术升级后，额定发电功率提高到 {m.capacity} kW。";
-            Text(new Rect(DX, y, DW, 54), info, 16, Ink, TextAnchor.UpperLeft, false, true);
-            const float span = (DW + 8) / 3;
-            Metric(DX, y + 61, span - 8, m.id == "generator" ? "额定供电" : "本机功率", (m.id == "generator" ? m.capacity : m.power) + " kW");
-            Metric(DX + span, y + 61, span - 8, "供电比例", m.rate.ToString("P0"), m.rate >= 1 ? Accent : Gold);
-            Metric(DX + 2 * span, y + 61, span - 8, "合成网络", m.connected ? "已连接" : m.terminal ? "频道不足" : "未连接", m.connected ? Accent : Muted);
+            if (!miner)
+            {
+                Skin(new Rect(x, y, w, 128), "well");
+                PowerMeter(m, new Rect(x + 16, y + 13, 26, 102));
+                Icon(new Rect(x + 65, y + 25, 34, 34), m.id);
+                Text(new Rect(x + 112, y + 25, 184, 34), "电网 #" + m.grid, 20, Ink, TextAnchor.MiddleLeft, true);
+                Text(new Rect(x + 65, y + 70, 246, 29), "供电比例   " + m.rate.ToString("P0"), 16, Gold);
+                Text(new Rect(x + 296, y + 23, 318, 32), "并行工单位   " + m.cpus, 16, Blue);
+                Text(new Rect(x + 296, y + 68, 318, 32), F.DynamicEnergy ?
+                    "合成存储   " + Num(m.gridStorage) + "    派发 " + m.gridDispatch : "频道   " + m.channels + " / " + m.channelLimit, 16, Ink);
+                SideAction(m, 2, "电网", "electric", y + 18, 42);
+                SideAction(m, 3, "补货", "pattern", y + 67, 42);
+                y += 148;
+            }
+            Text(new Rect(x, y, w, 49), info, 15, Ink, TextAnchor.UpperLeft, false, true);
+            const float span = (w + 8) / 3;
+            float cards = y + 49;
+            if (miner)
+            {
+                Metric(x, cards, span - 8, "单机补货目标", m.target == 0 ? "不限" : Num(m.target));
+                string rule = m.seam?.standby == true ? "备用矿站" : m.dispatch?.demand == true ? "按需开采" : "连续开采";
+                Metric(x + span, cards, span - 8, "矿区策略", rule, m.seam?.standby == true ? Gold : Blue);
+            }
+            else
+            {
+                Metric(x, cards, span - 8, generator ? "当前供电能力" : "本机负荷", (generator ? m.capacity : m.power) + " kW");
+                Metric(x + span, cards, span - 8, "电网总需求", Num(m.demand) + " kW", m.rate >= .9999f ? Accent : Gold);
+            }
+            Metric(x + 2 * span, cards, span - 8, "合成网络", m.connected ? "已连接" : m.terminal ? "频道不足" : "未连接", m.connected ? Accent : Muted);
             string note = !m.enabled ? "该设备已关闭，打开后会重新连接相邻设备。" :
                 m.supply == 0 ? "当前电网没有供电。相邻放置发电机，或用线缆接到运行中的电网。" :
-                m.rate < 1 ? "电力不足，同一电网内的设备会按供电比例降速。添加发电机可恢复产能。" :
+                m.rate < .9999f ? "电力不足。可扩大发电量，或在电网页调整用电优先级。" :
                 !m.terminal ? "当前电网没有自动派工能力。接入合成终端与已登记样板的机器后即可下单。" :
                 m.channels >= m.channelLimit ? "当前网段的频道已用满。增加频道控制器可让更多装配机或 CPU 同时工作。" :
-                "终端自带一个工单位和四个频道。有样板的设备与合成 CPU 分别占用一个频道。";
-            Text(new Rect(DX, y + 146, DW, 54), note, 15, Muted, TextAnchor.UpperLeft, false, true);
-            if (Btn(new Rect(DX, Bottom - 141, 165, 39), "查看生产统计", false, true, 15))
+                "终端自带一个工单位和四个频道。每台有样板的设备、合成 CPU、存储器和协处理器各占一个频道。";
+            Text(new Rect(x, cards + 73, w, 43), note, 15, Muted, TextAnchor.MiddleLeft, false, true);
+            string choice = m.rate < .9999f ? "generator" : !m.terminal ? "terminal" : m.channels >= m.channelLimit ? "controller" : "cpu";
+            if (Btn(new Rect(x, Bottom - 123, 188, 38), "建造" + Name(choice), false, true, 15)) ToBuild(choice);
+            if (Btn(new Rect(x + 197, Bottom - 123, 194, 38), "查看设备配方", false, true, 15)) ToRecipe(m.id);
+            if (miner && Btn(new Rect(x + 400, Bottom - 123, 164, 38), "查看矿区地图", false, true, 15)) Go("map");
+            if (!miner && Btn(new Rect(x + w - 180, Bottom - 123, 180, 38), "查看各电网", false, true, 15))
             {
-                ToStats(miner ? m.ore : m.id);
+                statsTab = 2;
+                statsScroll.Reset();
+                Go("stats");
             }
-            string choice = m.rate < 1f ? "generator" : !m.terminal ? "terminal" : m.channels >= m.channelLimit ? "controller" : "cpu";
-            if (Btn(new Rect(DX + 176, Bottom - 141, 185, 39), "建造" + Name(choice), false, true, 15)) ToBuild(choice);
         }
     }
 }

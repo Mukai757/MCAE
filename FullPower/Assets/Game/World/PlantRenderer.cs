@@ -6,16 +6,18 @@ namespace FullPower
 {
     // A single static body batch and a lighter moving-parts batch per viewport.
     // Device state belongs to Factory. Rebuilding a mesh never mutates a machine.
-    internal sealed class PlantRenderer : IDisposable
+    internal sealed partial class PlantRenderer : IDisposable
     {
         readonly Factory factory;
         readonly VoxelMesh mesh;
         readonly DrawBatch shells,detail;
         readonly List<Machine> visible=new List<Machine>();
-        public readonly HashSet<Vector3Int> Planned=new HashSet<Vector3Int>();
+        public readonly Dictionary<Vector3Int,string> Planned=new Dictionary<Vector3Int,string>();
         readonly Machine ghost=new Machine();
         int previous=-1,lastStep=-1;
-        bool compact;
+        public int RenderRevision=>previous;
+        bool compact,cutaway;
+        int ceiling=255;
         float x,y,z,clock;
         const float U=1f/16f;
         static readonly Color baseSteel=new Color(.15f,.21f,.27f);
@@ -41,6 +43,8 @@ namespace FullPower
 
         public void Frame(Camera camera,Vector3 target,float zoom,bool section,int slice,int depth,int cap,float t,bool scan)
         {
+            cutaway=section;
+            ceiling=section?255:cap;
             if(factory.machines.Count==0)
             {
                 shells.Visible=detail.Visible=false;
@@ -63,12 +67,19 @@ namespace FullPower
                 {
                     state=(state*397)^m.uid;
                     state=state*31+m.rot+(m.enabled?4:0)+(m.online?8:0)+(m.connected?16:0);
+                    state=state*31+m.Stations*5+m.grade+(m.terminal?64:0)+(m.augments?.Count??0)*128;
+                    if(m.unit!=null)
+                    {
+                        state=state*31+m.unit.parent+(m.unit.formed?1:0);
+                        state=state*31+m.unit.heat;
+                    }
                 }
             }
             compact=zoom>18||visible.Count>340;
             unchecked
             {
                 state=state*37+(compact?1:0)+(scan?2:0)+factory.nextUid*4+factory.machines.Count*8;
+                state=state*31+ceiling;
             }
             bool dirty=state!=previous;
             if(dirty)
@@ -87,6 +98,7 @@ namespace FullPower
             if(dirty||step!=lastStep)
             {
                 clock=t;
+                loopColors.Clear();
                 foreach(var m in visible)Animate(m);
                 mesh.Commit(detail);
                 lastStep=step;
@@ -121,6 +133,8 @@ namespace FullPower
         {
             Location(m);
             if(m.id=="cable"){Cable(m);return;}
+            if(m.id=="pipe"){Pipe(m);return;}
+            if(Factory.ShellPart(m.id)||Factory.Multi(m.id)){Shell(m);return;}
             int first=mesh.Count;
             if(compact)
             {
@@ -132,8 +146,15 @@ namespace FullPower
                     case "terminal": Lid(3,12.1f,4,13,11,mint);break;
                     case "assembler": Lid(4,12.1f,4,12,11,violet);break;
                     case "furnace": Lid(4,12.1f,4,12,11,coral);break;
+                    case "solar_panel":Lid(1,12.1f,1,15,15,Color.white,"solar_panel");break;
+                    case "workbench":Lid(1,12.1f,1,15,15,Color.white,"crafting_table_top");break;
                 }
+                if(m.grade>0)Lid(.5f,12.18f,0,15.5f,1,GradeTint(m));
                 Turn(first,m);return;
+            }
+            if(m.id=="workbench"||m.id=="kiln")
+            {
+                Workshop(m);Turn(first,m);return;
             }
             Lid(.1f,.035f,.2f,15.9f,15.95f,baseSteel);
             Block(.35f,.05f,.4f,15.65f,2.6f,15.6f,steel);
@@ -227,20 +248,17 @@ namespace FullPower
                         Block(13.9f,4+row*3,1,15,5.1f+row*3,15,bright,"iron_block");
                     }
                     break;
-                default:Block(1,3,1,15,12,15,Color.white,m.id);break;
+                default:IndustrialBody(m);break;
             }
+            if(m.grade>0||m.Stations>1)FrameTrim(m);
             Turn(first,m);
-        }
-
-        bool Joins(int a,int b,int c)
-        {
-            return factory.At(a,b,c)!=null || Planned.Count!=0&&Planned.Contains(new Vector3Int(a,b,c));
         }
         void Cable(Machine m)
         {
-            bool left=Joins(m.x-1,m.y,m.z),right=Joins(m.x+1,m.y,m.z);
-            bool north=Joins(m.x,m.y,m.z+1),south=Joins(m.x,m.y,m.z-1);
-            bool above=Joins(m.x,m.y+1,m.z),below=Joins(m.x,m.y-1,m.z);
+            int mask=Connections(m,false);
+            bool left=(mask&1)!=0,right=(mask&2)!=0;
+            bool north=(mask&4)!=0,south=(mask&8)!=0;
+            bool above=(mask&16)!=0,below=(mask&32)!=0;
             var stripe=m.online?m.terminal?mint:amber:offline;
             if(left||right)
             {
@@ -277,14 +295,28 @@ namespace FullPower
                 Lid(6.25f,5.91f,6.25f,9.75f,9.75f,m.online?m.terminal?mint:amber:offline,"",m.online?3:0);
                 return;
             }
+            if(m.id=="pipe"){PipeFlow(m);return;}
+            if(Factory.ShellPart(m.id)||Factory.Multi(m.id)){ShellDetail(m,signal);return;}
             int start=mesh.Count;
             if(compact)
             {
+                if(m.id=="workbench"||m.id=="kiln")return;
                 Lid(3,12.35f,1,13,3,signal);
                 Turn(start,m);
                 return;
             }
             float pace=(m.uid%31)*.91f+(m.active?clock:0);
+            if(m.id=="workbench")return;
+            if(m.id=="kiln")
+            {
+                if(factory.kilnHeat>0)
+                {
+                    Front(4,3,.38f,12,6,coral,"",3);
+                    Front(5,3,.31f,5+6*Mathf.Clamp01(factory.kilnHeat/7f),4.6f,amber,"",3);
+                    Lid(10.2f,15.18f,10.2f,12.8f,12.8f,coral,"",3);
+                }
+                Turn(start,m);return;
+            }
             switch(m.id)
             {
                 case "generator":
@@ -334,13 +366,22 @@ namespace FullPower
                         Block(6.5f,d,6.5f,9.5f,d+1.1f,9.5f,mint);
                     }
                     break;
+                case "terminal":case "cpu":break;
+                default:
+                    IndustrialMotion(m,signal,pace);
+                    Turn(start,m);
+                    return;
             }
             float level=m.id=="terminal"?8.25f:m.id=="assembler"?9.3f:m.id=="miner"?10.3f:
                 m.id=="furnace"?12.7f:m.id=="controller"?14.4f:m.id=="cpu"?13.8f:12.4f;
             Lid(4,level,.8f,12,2.45f,dark);
-            Lid(4.4f,level+.1f,1.07f,11.6f,2.18f,signal,"",m.active?3:0);
-            if(m.active&&m.progress>0)
-                Lid(4.4f,level+.2f,1.07f,4.4f+7.2f*Mathf.Min(1,m.progress),2.18f,bright);
+            if(m.Stations>1)BayLights(m,level);
+            else
+            {
+                Lid(4.4f,level+.1f,1.07f,11.6f,2.18f,signal,"",m.active?3:0);
+                if(m.active&&m.progress>0)
+                    Lid(4.4f,level+.2f,1.07f,4.4f+7.2f*Mathf.Min(1,m.progress),2.18f,bright);
+            }
             Front(3,.6f,.32f,7,1.6f,signal);
             Turn(start,m);
         }

@@ -18,3 +18,304 @@ namespace FullPower {
         }
     }
 }
+namespace FullPower
+{
+    using System;
+    using System.Collections.Generic;
+
+    public sealed partial class Factory
+    {
+        // Fixed landing outcrops keep the opening solvable on every seed. The
+        // second iron and copper lenses give the player immediate room to expand.
+        static readonly (int x,int y,int z,string ore)[] StarterSeams = {
+            (-4,64,0,"iron_ore"),(4,64,0,"copper_ore"),(-1,64,5,"coal_ore"),
+            (-13,64,3,"iron_ore"),(13,64,3,"copper_ore"),(3,64,-12,"coal_ore"),
+            (-6,55,5,"quartz_ore"),(6,54,5,"redstone_ore"),(-6,53,-5,"tin_ore"),
+            (5,46,-5,"gold_ore"),(12,45,-3,"silver_ore"),(-12,44,4,"nickel_ore"),
+            (-2,40,-11,"lead_ore"),(12,50,11,"aluminum_ore"),(-12,43,-11,"lapis_ore"),
+            (3,14,-3,"diamond_ore")
+        };
+        static readonly string[][] ShallowBelts={
+            new[]{"coal_ore","iron_ore","iron_ore","tin_ore","lead_ore"},
+            new[]{"copper_ore","copper_ore","quartz_ore","redstone_ore","aluminum_ore"},
+            new[]{"iron_ore","nickel_ore","silver_ore","lead_ore","gold_ore"},
+            new[]{"aluminum_ore","lapis_ore","redstone_ore","tin_ore","quartz_ore"}
+        };
+        static readonly string[][] LowerBelts={
+            new[]{"iron_ore","coal_ore","lead_ore","diamond_ore","tungsten_ore","osmium_ore"},
+            new[]{"copper_ore","gold_ore","emerald_ore","silver_ore","platinum_ore","iridium_ore"},
+            new[]{"nickel_ore","lead_ore","osmium_ore","platinum_ore","uranium_ore","tungsten_ore"},
+            new[]{"redstone_ore","quartz_ore","diamond_ore","lapis_ore","emerald_ore","uranium_ore"}
+        };
+        static readonly string[] BeltNames={"煤铁沉积带","铜金热液带","镍铂岩浆带","晶体变质带"};
+
+        uint GeoHash(int x,int z,int layer)
+        {
+            unchecked
+            {
+                uint h=(uint)(x*259873+z*7919+mining.seed*137+layer*765671);
+                h^=h>>16; h*=0x85ebca6b; h^=h>>13; h*=0xc2b2ae35; h^=h>>16;
+                return h;
+            }
+        }
+        int Belt(int x,int z)
+        {
+            // Stagger diagonal boundaries; neighbouring 16x16 chunks have
+            // correlated mineral families, but never identical deposits.
+            int band=(x+(z>>1)+(int)(GeoHash(x>>5,z>>5,43)&15))>>6;
+            return (band+(int)(GeoHash(0,0,72)&3))&3;
+        }
+        public string GeologyAt(int x,int z)=>!ModernGeology?"旧世界":
+            Math.Abs(x)<16&&Math.Abs(z)<16?"出生台地":BeltNames[Belt(x,z)];
+
+        static int BaseStock(string ore)
+        {
+            switch(ore)
+            {
+                case "iron_ore":case "copper_ore":return 1120;
+                case "coal_ore":case "quartz_ore":case "redstone_ore":return 830;
+                case "tin_ore":case "aluminum_ore":return 655;
+                case "diamond_ore":case "uranium_ore":case "lapis_ore":return 175;
+                case "platinum_ore":case "osmium_ore":case "tungsten_ore":return 228;
+                case "iridium_ore":return 120;
+                default:return 455;
+            }
+        }
+        void Discover((int x,int y,int z,string ore) v)
+        {
+            bool starter=v.y==64&&Math.Abs(v.x)<=15&&Math.Abs(v.z)<=15;
+            uint h=GeoHash(v.x,v.z,v.y);
+            int rx=starter?2:2+(int)(h&1), rz=starter?2:2+(int)((h>>1)&1);
+            int depth=starter?4:3+(int)(h>>2&1);
+            // Deliberately small surface lenses cover the learning curve. A surveyed
+            // second site outlasts it. Rich seams have both faster yields and more stock.
+            int total=starter?(v.ore=="coal_ore"?640:Math.Abs(v.x)<8?512:800):
+                BaseStock(v.ore)*((v.y<=32?120:85)+(int)(h%31))/100;
+            var body=new OreBody{
+                x=v.x,y=v.y,z=v.z,rx=rx,rz=rz,depth=depth,ore=v.ore,shape=unchecked((int)h),
+                capacity=total,left=total,slots=starter?2:2+(int)((h>>4)%3),starter=starter
+            };
+            // Hand-dug cells in previously unsurveyed rock were received as
+            // stone. Debit them once on discovery without awarding any ore.
+            if(ground!=null)
+            {
+                for(int x=v.x-rx;x<=v.x+rx;x++)for(int z=v.z-rz;z<=v.z+rz;z++)
+                for(int y=v.y;y>v.y-depth;y--)
+                    if(body.Contains(x,y,z)&&!ground.Untouched(x,y,z))body.left=Math.Max(0,body.left-1);
+            }
+            IndexBody(body);
+            mining.cards.Add(body);
+            RevisionMining++;
+        }
+        bool Covers(SurveyArea a,int x,int z,int radius,int depth)=>
+            a.depth>=depth && Math.Abs(a.x-x)+radius<=a.radius && Math.Abs(a.z-z)+radius<=a.radius;
+        public bool Surveyed(int x,int y,int z)
+        {
+            if(!ModernGeology||ground==null)return true;
+            int depth=ground.Land(x,z)-y;
+            if(depth<=3)return true;
+            foreach(var area in mining.mapped)if(Covers(area,x,z,0,depth))return true;
+            return false;
+        }
+        public int ScanArea(int x,int z)
+        {
+            if(!ModernGeology||ground==null)return 0;
+            int depth=ScanDepth,r=ScanRadius;
+            foreach(var a in mining.mapped) if(Covers(a,x,z,r,depth))return 0;
+            var rect=new SurveyArea{x=x,z=z,radius=r,depth=depth};
+            for(int i=mining.mapped.Count-1;i>=0;i--)
+            {
+                var a=mining.mapped[i];
+                if(Covers(rect,a.x,a.z,a.radius,a.depth))mining.mapped.RemoveAt(i);
+            }
+            mining.mapped.Add(rect);
+            int before=mining.cards.Count;
+            void Probe((int x,int y,int z,string ore) v)
+            {
+                int margin=v.y==64&&Math.Abs(v.x)<=15&&Math.Abs(v.z)<=15?2:3;
+                if(Math.Abs(v.x-x)+margin>r||Math.Abs(v.z-z)+margin>r||cardIndex.ContainsKey((v.x,v.y,v.z)))return;
+                if(ground.Land(v.x,v.z)-v.y+3>depth)return;
+                Discover(v);
+            }
+            foreach(var v in StarterSeams)Probe(v);
+            for(int tx=(x-r-3+8)>>4;tx<=(x+r+3+8)>>4;tx++)
+            for(int tz=(z-r-3+8)>>4;tz<=(z+r+3+8)>>4;tz++)
+            {
+                uint h=GeoHash(tx,tz,204);
+                int px=tx*16-3+(int)(h%7),pz=tz*16-3+(int)((h>>6)%7);
+                int belt=Belt(px,pz);
+                if(Math.Abs(tx)>1||Math.Abs(tz)>1)
+                {
+                    string ore=ShallowBelts[belt][(h>>18)%5];
+                    int py=ore=="nickel_ore"||ore=="lead_ore"||ore=="gold_ore"?35+(int)(h%9):41+(int)(h%11);
+                    Probe((px,py,pz,ore));
+                    // Shallow outcrops recur beyond the landing platform so a
+                    // premade station kit can operate away from the starter area.
+                    // Keep every lens beneath the minimum surrounding ground.
+                    if((h&3)==0&&Math.Abs(px-x)+3<=r&&Math.Abs(pz-z)+3<=r)
+                    {
+                        int cap=ground.Land(px,pz);
+                        for(int dx=-3;dx<=3&&cap>=63;dx++)
+                        for(int dz=-3;dz<=3;dz++)cap=Math.Min(cap,ground.Land(px+dx,pz+dz));
+                        if(cap>=63)Probe((px,cap,pz,belt==1?"copper_ore":belt==3?"coal_ore":"iron_ore"));
+                    }
+                }
+                // A complete sample district around the landing area prevents
+                // bad seeds from blocking any technology. Rare deposits are
+                // still depth-gated, and their exact positions vary by seed.
+                int slot=(tx+2)*5+tz+2;
+                string rich=Math.Abs(tx)<=2&&Math.Abs(tz)<=2&&slot<Catalog.OreKinds.Length?
+                    Catalog.OreKinds[slot]:LowerBelts[belt][(h>>11)%6];
+                int y=rich=="iridium_ore"?5:rich=="diamond_ore"?13+(int)(h%4):
+                    rich=="platinum_ore"||rich=="uranium_ore"||rich=="tungsten_ore"?10+(int)(h%11):
+                    18+(int)(h%13);
+                Probe((px,y,pz,rich));
+            }
+            return mining.cards.Count-before;
+        }
+
+        public float OreRate(OreBody body)
+        {
+            if(body==null||body.left==0||body.standby||body.drills==0)return 0;
+            float rate=0;
+            foreach(var m in body.rigs)if(m.online&&m.enabled&&!m.mineIdle)
+                rate+=24*BatchUnits(m)*m.rate*m.miningSpeed*ModuleSpeed(m);
+            return rate;
+        }
+        public int StockedOre(string ore)
+        {
+            int n=Count(ore);
+            foreach(var b in mining.cards)
+            {
+                if(b.ore!=ore||b.drills==0||b.standby)continue;
+                foreach(var m in b.rigs)
+                    if(m.enabled&&m.online&&m.rate>0){n=Clamp((long)n+b.left);break;}
+            }
+            return n;
+        }
+        public string ToggleStandby(OreBody b)
+        {
+            if(!ModernGeology||b==null||b.left==0||b.drills==0)return "请先在该矿区安装采矿机";
+            b.standby=!b.standby;
+            var r=Dispatch(b.ore);
+            if(b.standby)
+            {
+                r.preferred=true;r.preferredX=b.x;r.preferredY=b.y;r.preferredZ=b.z;
+            }
+            else if(IsPreferred(r,b))r.preferred=false;
+            return null;
+        }
+        public bool IsPreferred(MineDispatch r,OreBody b)=>r.preferred&&r.preferredX==b.x&&r.preferredY==b.y&&r.preferredZ==b.z;
+        public string HoldKit(MineDispatch r,bool withdraw)
+        {
+            if(!ModernGeology||ScanLevel<3||r==null)return "需要精密探地技术";
+            if(withdraw&&r.kits==0)return "没有预存套件";
+            if(withdraw&&!creative&&(Count("miner")==int.MaxValue||Count("generator")==int.MaxValue))return "设备仓库已满";
+            if(!withdraw&&!creative&&(Count("miner")<1||Count("generator")<1))return "套件需要采矿机、发电机各 1 台";
+            int add=withdraw?1:-1;
+            if(!creative){Add("miner",add); Add("generator",add);}
+            r.kits-=add;
+            return null;
+        }
+        static readonly int[] PadX={1,-1,0,0}, PadZ={0,0,1,-1};
+        bool TryBuildReserve(MineDispatch r,OreBody body)
+        {
+            if(ground==null||body.left==0||body.drills!=0||body.standby||
+                !creative&&(Count("miner")==int.MaxValue||Count("generator")==int.MaxValue))return false;
+            int y=body.y+1;
+            bool Clear(int x,int z)=>ground.Get(x,y,z)=="air"&&At(x,y,z)==null&&At(x,y-1,z)==null
+                &&ground.Get(x,y-1,z)!="air"&&ground.Get(x,y-1,z)!="water";
+            for(int i=0;i<=2;i++)for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)
+            {
+                if(dx*dx+dz*dz!=i)continue;
+                int x=body.x+dx,z=body.z+dz;
+                if(!Clear(x,z)||CheckMine(x,y,z,out _)!=null||Bore(x,y,z)!=body)continue;
+                for(int a=0;a<4;a++)
+                {
+                    int gx=x+PadX[a],gz=z+PadZ[a];
+                    if(!Clear(gx,gz))continue;
+                    using(Batch())
+                    {
+                        // Kits are set aside before automation is enabled. Return
+                        // both to the reserve if either placement is rejected.
+                        if(!creative){Add("miner",1);Add("generator",1);}
+                        string error=Place("miner",x,y,z,0,body.ore);
+                        if(error==null)
+                        {
+                            error=Place("generator",gx,y,gz,0,"");
+                            if(error==null){r.kits--;return true;}
+                            Remove(x,y,z);
+                        }
+                        if(!creative){Add("miner",-1);Add("generator",-1);}
+                        return false;
+                    }
+                }
+            }
+            return false;
+        }
+        void UpdateDispatches()
+        {
+            foreach(var r in mining.rules)
+            {
+                int left=0,onlineStock=0;
+                bool assigned=false,liveDrill=false;
+                float rate=0;
+                OreBody spare=null,chosen=null;
+                foreach(var b in mining.cards)
+                {
+                    if(b.ore!=r.ore||b.drills==0)continue;
+                    if(b.standby)
+                    {
+                        if(b.left<=0)continue;
+                        foreach(var m in b.rigs)
+                            if(m.enabled&&m.online&&m.rate>0)
+                            {
+                                if(IsPreferred(r,b))chosen=b;
+                                else if(spare==null||spare.left<b.left)spare=b;
+                                break;
+                            }
+                    }
+                    else
+                    {
+                        assigned=true;
+                        left=Clamp((long)left+b.left);
+                        rate+=OreRate(b);
+                        foreach(var m in b.rigs)
+                        {
+                            if(!m.enabled||b.left==0)continue;
+                            liveDrill=true;
+                            if(!m.online||m.rate<=0)continue;
+                            onlineStock=Clamp((long)onlineStock+b.left);
+                            break;
+                        }
+                    }
+                }
+                if(!assigned) { r.alert=0;r.secondsOffline=0;r.message="等待主站";continue; }
+                r.secondsOffline=liveDrill&&onlineStock==0&&!r.paused?Math.Min(15,r.secondsOffline+1):0;
+                bool blackout=r.secondsOffline>=15;
+                if(onlineStock>0)left=onlineStock;
+                int alert=left==0?3:left<=Math.Max(64,rate*3)?2:left<=Math.Max(128,rate*10)?1:0;
+                if(blackout)alert=2;
+                if(alert==0){r.alert=0;r.message="";continue;}
+                string notice=blackout?"主站持续断电":alert==3?"矿脉已枯竭":alert==2?"余量告急":"储量偏低，准备备用站";
+                if(ScanLevel>=2&&alert>=2&&!r.paused&&(r.preferred||r.autoSwitch))
+                {
+                    chosen??=r.autoSwitch?spare:null;
+                    if(chosen==null&&r.autoSwitch&&r.autoBuild&&r.kits>0&&ScanLevel>=3)
+                        foreach(var b in mining.cards)if(b.ore==r.ore&&TryBuildReserve(r,b)){chosen=b;break;}
+                    if(chosen!=null)
+                    {
+                        chosen.standby=false;
+                        if(IsPreferred(r,chosen))r.preferred=false;
+                        notice="接管成功  X "+chosen.x+"  Z "+chosen.z;
+                        MineNotice=Catalog.Name(r.ore)+" · "+notice;
+                    }
+                    else notice+=r.autoBuild&&r.kits<=0?"，缺备用套件":"，请检查备用站供电或空地";
+                }
+                r.message=notice;
+                if(r.alert<alert) MineNotice=Catalog.Name(r.ore)+" · "+notice;
+                r.alert=alert;
+            }
+        }
+    }
+}

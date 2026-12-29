@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace FullPower
 {
-    // Can be compiled using Unity's Roslyn with VoxelTerrain.cs and
-    // UnityEngine.CoreModule.dll. No editor, assets or save files required.
+    // Compiled by Tools/WorldTests along with the simulation and Unity's
+    // math library. No editor, assets or player save files required.
     internal static class WorldChecks
     {
         static void Require(bool condition,string fail)
@@ -96,6 +96,8 @@ namespace FullPower
             for(int i=0;i<800;i++)w.Top(i*17,-i*19,255);
             Require(w.Top(-16,-17,255)==0,"persistence across page eviction");
             Console.WriteLine("PASS | 384 camera rays | 128 seeds | 10 surface + 10 underground ores | 256 layers | edit reload and eviction | "+elapsed.ElapsedMilliseconds+" ms");
+            ModernWorldChecks.Run();
+            BeneficiationChecks.Run();
         }
     }
 }

@@ -37,7 +37,7 @@ namespace FullPower
         float simClock;
         Vector3Int lastPreview;
         string lastId;
-        int lastAngle,lastRevision;
+        int lastAngle,lastRevision,revisionMining;
         bool lastValid;
 
         public WorldView(Camera camera,int seed,List<BlockEdit> edits,Factory factory)
@@ -45,7 +45,7 @@ namespace FullPower
             this.camera=camera; this.factory=factory;
             this.edits=edits??new List<BlockEdit>();
             foreach(var e in this.edits)if(e!=null)highestEdit=Math.Max(highestEdit,e.y);
-            terrain=new VoxelTerrain(seed,this.edits);
+            terrain=new VoxelTerrain(seed,this.edits,factory);
             root=new GameObject("全满 • 世界");
             atlas=new TileAtlas();
             mesh=new VoxelMesh(atlas);
@@ -63,6 +63,7 @@ namespace FullPower
         }
 
         public string Get(int x,int y,int z)=>terrain.Get(x,y,z);
+        public string CanExcavate(int x,int y,int z,bool allowOre)=>terrain.CanExcavate(x,y,z,allowOre);
         public bool Rich(int x,int y,int z)=>y>=1&&y<=32&&VoxelTerrain.IsOre(Get(x,y,z))&&terrain.Untouched(x,y,z);
         public int Top(int x,int z,int ceiling)=>terrain.Top(x,z,ceiling);
         public void Set(int x,int y,int z,string id)
@@ -83,6 +84,11 @@ namespace FullPower
             bool modeChange=side!=this.side;
             int hardCeiling=Math.Max(highestEdit,96);
             bool refresh=modeChange || oldScan!=OreScan || Math.Min(this.ceiling,hardCeiling)!=Math.Min(ceiling,hardCeiling);
+            if(revisionMining!=factory.RevisionMining)
+            {
+                revisionMining=factory.RevisionMining;
+                sectionDirty=refresh=true;
+            }
             if(this.ceiling!=ceiling||modeChange||slice!=sliceZ||oldScan!=OreScan)sectionDirty=true;
             oldScan=OreScan;
             this.side=side;this.ceiling=ceiling;this.slice=sliceZ;
@@ -188,7 +194,7 @@ namespace FullPower
             while(sample.Inside)
             {
                 var m=factory.At(x,sample.y,sample.z);
-                bool machine=m!=null && (m.id!="cable"||sample.IntersectsHeight(.39f)||factory.At(x,sample.y+1,sample.z)!=null);
+                bool machine=m!=null && ((m.id!="cable"&&m.id!="pipe")||sample.IntersectsHeight(m.id=="pipe"?.67f:.39f)||factory.At(x,sample.y+1,sample.z)!=null);
                 if(machine||Get(x,sample.y,sample.z)!="air")
                 {
                     cell=new Vector3Int(x,sample.y,sample.z);
@@ -203,7 +209,7 @@ namespace FullPower
         {
             if(disposed)return;
             if(id=="hide"){selection.Visible=false;lastId="hide";return;}
-            int revision=unchecked(factory.nextUid*541+factory.machines.Count);
+            int revision=unchecked(factory.nextUid*541+factory.machines.Count+plant.RenderRevision);
             if(selection.Visible&&cell==lastPreview&&lastId==id&&lastAngle==rot&&lastValid==valid&&lastRevision==revision)return;
             lastRevision=revision;
             lastPreview=cell;lastId=id;lastAngle=rot;lastValid=valid;
@@ -215,7 +221,7 @@ namespace FullPower
             if(disposed)return;
             int count=Math.Min(positions?.Count??0,Math.Min(ids?.Count??0,rotations?.Count??0));
             if(count==0){Preview(default,"hide",0,false);return;}
-            int state=unchecked(factory.nextUid*541+factory.machines.Count);
+            int state=unchecked(factory.nextUid*541+factory.machines.Count+plant.RenderRevision);
             for(int i=0;i<count;i++)
             {
                 unchecked
@@ -227,7 +233,7 @@ namespace FullPower
             }
             if(selection.Visible&&lastId=="@batch"&&lastRevision==state&&lastValid==valid)return;
             lastRevision=state;lastId="@batch";lastValid=valid;
-            for(int i=0;i<count;i++)plant.Planned.Add(positions[i]);
+            for(int i=0;i<count;i++)plant.Planned[positions[i]]=ids[i];
             for(int i=0;i<count;i++)AppendPreview(positions[i],ids[i],rotations[i],valid,true);
             plant.Planned.Clear();
             mesh.Commit(selection);
@@ -268,6 +274,7 @@ namespace FullPower
         {
             if(disposed)return;
             disposed=true;
+            if(factory.ground==terrain)factory.BindMining(null);
             ReleaseAll();
             while(idle.Count>0)idle.Pop().Dispose();
             plant.Dispose();

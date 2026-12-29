@@ -1,22 +1,28 @@
 using System;
+using System.Collections.Generic;
 
 namespace FullPower
 {
     public sealed partial class Factory
     {
+        [NonSerialized] private Dictionary<string, int> continuousOutput;
+        private int InProduction(string id) => continuousOutput.TryGetValue(id, out var n) ? n : 0;
         private bool StartContinuous(Machine m, Recipe r)
         {
-            if (r == null || r.machine != m.id || !Unlocked(r.id)) return false;
-            if (m.target > 0 && Count(r.id) >= m.target) return false;
+            if (r == null || !CanProcess(m, r) || !Unlocked(r.id)) return false;
+            if (m.target > 0 && (long)Count(r.id) + InProduction(r.id) >= m.target) return false;
             foreach (var s in r.cost) if (Count(s.id) < s.count) return false;
             foreach (var s in r.cost) Add(s.id, -s.count);
             m.product = r.id; m.progress = 0; m.job = 0;
+            continuousOutput[r.id] = InProduction(r.id) + r.count;
+            WarmStart(m);
             return true;
         }
         private bool StartContinuous(Machine m)
         {
-            if (m.selected == "") return false;
-            if (m.selected != "*") return StartContinuous(m, Catalog.Recipe(m.selected));
+            string selected = m.recipe == "" ? m.selected : m.recipe;
+            if (selected == "" || selected == "-") return false;
+            if (selected != "*") return StartContinuous(m, Catalog.Recipe(selected));
             // Resume the cursor on load. An unlimited iron supply must not starve copper.
             int n = Catalog.Recipes.Count;
             for (int offset = 0; offset < n; ++offset)
@@ -41,6 +47,11 @@ namespace FullPower
                     m.status = "仓库已满"; m.active = false; m.progress = 1;
                     return;
                 }
+                if (m.id == "miner")
+                {
+                    MiningYield(m, ref units);
+                    if (units <= 0) { ResetBatch(m); return; }
+                }
                 Add(m.product, units);
             }
             else
@@ -56,11 +67,105 @@ namespace FullPower
                 row.deep=Clamp((long)row.deep+units);
             }
             OnFactoryOutput(m.product, units, 0);
+            WarmCompleted(m, m.product);
             ResetBatch(m);
+        }
+        private void PrepareStation(Machine m)
+        {
+            m.active = false;
+            if (!m.online) { m.status = m.enabled ? "未供电" : "已关闭"; return; }
+            if (m.product != "") return;
+            if (m.id == "miner")
+            {
+                if (!Catalog.IsOre(m.ore)) { m.status = "缺少矿脉"; return; }
+                if (m.target > 0 && Count(m.ore) >= m.target) { m.status = "库存已达标"; return; }
+                string reason = null;
+                MiningCheck(m, ref reason);
+                if (reason != null) { m.status = reason; return; }
+                m.product = m.ore; return;
+            }
+            if (Assign(m) || StartContinuous(m)) return;
+            string selected = m.recipe == "" ? m.selected : m.recipe;
+            if (m.patterns.Count > 0 && !m.connected) m.status = Issue(m);
+            else if (m.target > 0 && selected != "" && (long)Count(selected) + InProduction(selected) >= m.target) m.status = "库存已达标";
+            else if (m.target > 0 && selected == "*") m.status = "等待原料或补货";
+            else m.status = selected != "" && selected != "-" ? "等待原料" : m.patterns.Count == 0 ? "待设置配方" : "等待工单";
+        }
+        private bool RunStation(Machine m, int bay, float speed, bool extraOre)
+        {
+            m.active = false;
+            if (!m.enabled) { m.status = "已关闭"; return false; }
+            if (!m.online) { m.status = "未供电"; return false; }
+            if (m.product == "") return false;
+            if (m.job > 0)
+            {
+                if (!m.connected) { m.status = Issue(m); return false; }
+                if (!HasSlot(m.job)) { m.status = "等待工单位"; return false; }
+            }
+            if (m.rate <= 0 || dynamicEnergy && CanExpand(m) && (m.poweredStations & (1 << bay)) == 0)
+            {
+                m.status = "负载让电"; return false;
+            }
+            bool miner = m.id == "miner";
+            m.status = m.rate < 1 ? "供电不足 · 降速" : miner ? "采矿中" : m.job != 0 ? "执行工单" : "连续生产";
+            m.active = true;
+            Recipe recipe = miner ? null : Catalog.Recipe(m.product);
+            float duration = miner ? 2.5f : recipe.seconds * (1 - .05f * m.warmth);
+            m.progress += .1f * m.rate * speed / duration;
+            if (m.progress >= .99999f) Produce(m, recipe, extraOre);
+            return true;
+        }
+        private void PrepareStations()
+        {
+            continuousOutput ??= new Dictionary<string, int>();
+            continuousOutput.Clear();
+            RefreshHosts();
+            ReserveIndustryDispatch();
+            foreach (var m in orderHosts)
+            {
+                if (m.id == "miner") continue;
+                for (int i = 0; i < m.Stations; i++)
+                {
+                    string product = m.BayProduct(i);
+                    if (product == "" || m.BayJob(i) != 0) continue;
+                    continuousOutput[product] = InProduction(product) + (Catalog.Recipe(product)?.count ?? 0);
+                }
+            }
+            foreach (var m in orderHosts)
+            {
+                m.elapsedTicks++;
+                for (int i = 0; i < m.Stations; ++i)
+                    using (m.Station(i)) PrepareStation(m);
+            }
+        }
+        private void AdvanceStations()
+        {
+            bool extraOre = HasTech("extraction");
+            float furnace = HasTech("metallurgy") ? 1.5f : 1;
+            float assembler = HasTech("turbo") ? 1.5f : 1;
+            foreach (var m in orderHosts)
+            {
+                float speed = ModuleSpeed(m) * (m.id == "miner" ? m.miningSpeed : m.id == "furnace" ? furnace : assembler);
+                int running = 0;
+                for (int i = 0; i < m.Stations; ++i)
+                    using (m.Station(i)) if (RunStation(m, i, speed, extraOre)) ++running;
+                m.runningBays = running;
+                m.primaryStatus = m.status;
+                m.primaryActive = m.active;
+                if (running > 0) m.busyTicks++;
+                if (m.Stations > 1)
+                {
+                    m.active = running > 0;
+                    if (m.active) m.status = m.rate < 1 ? "工厂降速" : "工厂生产中";
+                }
+            }
         }
         public void Tick()
         {
             ticks++;
+            dispatchUsed = 0;
+            MiningBeforeTick();
+            IndustryBeforeTick();
             if (ticks % 50 == 0)
             {
                 int i = ticks / 50 % 12;
@@ -75,49 +180,11 @@ namespace FullPower
                     learned.Add(research); research = ""; researchProgress = 0; Rewire();
                 }
             }
-            bool extraOre = HasTech("extraction");
-            float furnace = HasTech("metallurgy") ? 1.5f : 1;
-            float assembler = HasTech("turbo") ? 1.5f : 1;
-            foreach (var m in machines)
-            {
-                if (m.id != "miner" && m.id != "furnace" && m.id != "assembler") continue;
-                m.elapsedTicks++;
-                if (!m.online) { m.active = false; continue; }
-                bool miner = m.id == "miner";
-                if (miner)
-                {
-                    if (!Catalog.IsOre(m.ore)) { m.status = "缺少矿脉"; m.active = false; continue; }
-                    if (m.product == "" && m.target > 0 && Count(m.ore) >= m.target)
-                    {
-                        m.active = false; m.status = "库存已达标"; continue;
-                    }
-                    m.product = m.ore;
-                }
-                else if (m.product == "" && !Assign(m) && !StartContinuous(m))
-                {
-                    m.active = false;
-                    if (m.patterns.Count > 0 && !m.connected) m.status = Issue(m);
-                    else if (m.target > 0 && m.selected != "" && Count(m.selected) >= m.target) m.status = "库存已达标";
-                    else if (m.target > 0 && m.selected == "*") m.status = "等待原料或补货";
-                    else m.status = m.selected != "" ? "等待原料" : m.patterns.Count == 0 ? "待设置配方" : "等待工单";
-                    continue;
-                }
-                if (m.job > 0)
-                {
-                    if (!m.connected) { m.active = false; m.status = Issue(m); continue; }
-                    bool assigned = false;
-                    for (int i = 0; i < Math.Min(cpus, orders.Count); ++i)
-                        if (orders[i].number == m.job) { assigned = true; break; }
-                    if (!assigned) { m.active = false; m.status = "等待工单位"; continue; }
-                }
-                m.active = true; m.busyTicks++;
-                m.status = m.rate < 1 ? "供电不足 · 降速" : miner ? "采矿中" : m.job != 0 ? "执行工单" : "连续生产";
-                Recipe recipe = miner ? null : Catalog.Recipe(m.product);
-                float speed = miner ? 1f : m.id == "furnace" ? furnace : assembler;
-                float duration = miner ? 2.5f : recipe.seconds;
-                m.progress += .1f * m.rate * speed / duration;
-                if (m.progress >= .99999f) Produce(m, recipe, extraOre);
-            }
+            AdvanceRestocks();
+            PrepareStations();
+            if (dynamicEnergy) SolvePower(true);
+            AdvanceStations();
+            IndustryTick();
             UpdateOrders();
             AdvanceCommissionClock();
         }

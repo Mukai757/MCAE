@@ -7,7 +7,7 @@ namespace FullPower
     {
         public string id, error = "";
         public bool ready;
-        public int count, output;
+        public int count, output, memory;
         public float seconds;
         public List<Stack> reserve = new List<Stack>(), missing = new List<Stack>(),
             steps = new List<Stack>(), unregistered = new List<Stack>();
@@ -26,7 +26,9 @@ namespace FullPower
     [Serializable]
     public sealed class Order
     {
-        public int number, count, produced;
+        public int number, count, produced, memory, blockedTicks, lastDispatch;
+        public bool automatic;
+        [NonSerialized] public bool allocated;
         public string id, status;
         public float progress, seconds, doneSeconds;
         public List<Stack> held = new List<Stack>(), steps = new List<Stack>();
@@ -103,17 +105,16 @@ namespace FullPower
             Machine existing = null;
             foreach (var m in machines)
             {
-                if (m.id != recipe.machine) continue;
+                if (!CanProcess(m, recipe)) continue;
                 if (candidate == null || ProviderRank(m) > ProviderRank(candidate)) candidate = m;
                 if (!m.patterns.Contains(recipe.id)) continue;
-                if (m.connected) return m;
-                if (existing == null || m.online && !existing.online) existing = m;
+                if (existing == null || ProviderRank(m) > ProviderRank(existing)) existing = m;
             }
             return existing;
         }
         // Prefer an already connected host. Adding a second card then consumes no extra channel.
-        private static int ProviderRank(Machine m) => !m.online ? 0 : !m.connected ? 1 :
-            m.patterns.Count > 0 ? 4 : m.channels < m.channelLimit ? 3 : 2;
+        private static int ProviderRank(Machine m) => (!m.online ? 0 : !m.connected ? 1 :
+            m.patterns.Count > 0 ? 4 : m.channels < m.channelLimit ? 3 : 2) * 20 + (m.rate > 0 && m.dispatchEligible ? 5 : 0) + m.patternPriority;
         private static string Issue(Machine m)
         {
             if (m == null) return "设备已拆除";
@@ -121,6 +122,7 @@ namespace FullPower
             if (!m.online) return "设备未通电";
             if (!m.terminal) return "未接入终端";
             if (!m.connected) return "频道不足";
+            if (m.rate <= 0 || !m.dispatchEligible) return "等待负载供电";
             return "等待设备";
         }
         public Plan Preview(string id, int count)
@@ -138,14 +140,18 @@ namespace FullPower
             foreach (var s in p.steps)
             {
                 var r = Catalog.Recipe(s.id);
+                p.memory = Clamp((long)p.memory + 8 + s.count / r.count);
                 var machine = FindProvider(r, out var candidate);
                 if (machine == null)
                 {
                     p.unregistered.Add(new Stack(s.id, 1));
-                    Block(p, candidate == null ? "缺少" + Catalog.Name(r.machine) : "未登记样板 · " + r.name, candidate);
+                    var unready = candidate == null ? Locate(r.machine) : null;
+                    Block(p, candidate != null ? "未登记样板 · " + r.name : unready != null ?
+                        Catalog.Name(r.machine) + "结构不完整或未接入主网" : "缺少" + Catalog.Name(r.machine), candidate ?? unready);
                 }
                 else if (!machine.connected) Block(p, r.name + " · " + Issue(machine), machine);
             }
+            if (dynamicEnergy && p.memory > storageLimit) Block(p, "合成存储不足 · 需要 " + p.memory + " / 可用 " + storageLimit);
             if (p.missing.Count > 0)
             {
                 var s = p.missing[0];
@@ -171,7 +177,7 @@ namespace FullPower
                 var r = Catalog.Recipe(s.id);
                 if (!Unlocked(s.id)) return "请先研究" + Catalog.Name(r.tech);
                 FindProvider(r, out var m);
-                if (m == null) return "请先建造" + Catalog.Name(r.machine);
+                if (m == null) return Locate(r.machine) == null ? "请先建造" + Catalog.Name(r.machine) : "请先检查" + Catalog.Name(r.machine) + "的结构和主网连接";
                 if (!m.connected) return Catalog.Name(m.id) + " · " + Issue(m);
                 if (m.patterns.Count == 0 && !targets.Contains(m))
                 {
@@ -197,7 +203,7 @@ namespace FullPower
             var o = new Order
             {
                 number = nextNumber++, id = id, count = count, held = p.reserve, steps = p.steps,
-                status = "排队中", seconds = p.seconds
+                status = "排队中", seconds = p.seconds, memory = p.memory
             };
             orders.Add(o); UpdateOrders();
             return null;
@@ -211,8 +217,21 @@ namespace FullPower
         {
             var o = FindOrder(number);
             if (o == null) return "该工单已结束";
-            foreach (var m in machines) if (m.job == number) UndoBatch(m);
             if (!CanDeliver(o)) return "仓库已满，请先腾出空间";
+            if (!creative)
+            {
+                var refunds = new List<Stack>();
+                foreach (var m in machines)
+                    for (int i = 0; i < m.Stations; ++i)
+                        if (m.BayJob(i) == number)
+                            foreach (var c in Catalog.Recipe(m.BayProduct(i)).cost) Change(refunds, c.id, c.count);
+                foreach (var c in refunds)
+                    if ((long)Count(c.id) + c.count + Amount(o.held, c.id) > int.MaxValue)
+                        return "仓库已满，请先腾出空间";
+            }
+            foreach (var m in machines)
+                for (int i = 0; i < m.Stations; ++i)
+                    if (m.BayJob(i) == number) using (m.Station(i)) UndoBatch(m);
             Close(o, true); UpdateOrders(); return null;
         }
         private bool CanDeliver(Order o)
@@ -223,6 +242,11 @@ namespace FullPower
         }
         private void Close(Order o, bool canceled)
         {
+            if (canceled && o.automatic)
+            {
+                var rule = Restock(o.id);
+                if (rule != null) { rule.cooldown = ticks + 300; rule.status = "已撤单 · 等待 30 秒"; }
+            }
             // Creative order ingredients were never removed from public stock. Return only
             // finished requested outputs, avoiding duplication of free escrow stock.
             if (creative) Add(o.id, o.produced);
@@ -260,91 +284,200 @@ namespace FullPower
             }
             ResetBatch(m);
         }
-        // If CPU capacity falls, a queued job must not indefinitely block a machine that
-        // the head of the queue needs. Return its inputs to escrow and retain elapsed work.
+        public int dispatchSequence;
+        [NonSerialized] public int storageUsed, dispatchUsed;
+        [NonSerialized] private int lastDispatchTick, reservedDispatch;
+        [NonSerialized] private bool orderHostsDirty;
+        [NonSerialized] private List<Machine> orderHosts;
+        private static int ByDispatch(Machine a, Machine b)
+        {
+            int compare = b.patternPriority.CompareTo(a.patternPriority);
+            return compare != 0 ? compare : a.uid.CompareTo(b.uid);
+        }
+        private void RefreshHosts()
+        {
+            if (!orderHostsDirty && orderHosts != null) return;
+            orderHosts ??= new List<Machine>();
+            orderHosts.Clear();
+            foreach (var m in machines) if (CanUpgrade(m)) orderHosts.Add(m);
+            orderHosts.Sort(ByDispatch);
+            orderHostsDirty = false;
+        }
+        public bool HasSlot(int number) => FindOrder(number)?.allocated == true;
+        private void AllocateSlots()
+        {
+            int free = cpus;
+            storageUsed = 0;
+            foreach (var o in orders)
+            {
+                o.allocated = free > 0 && (!dynamicEnergy || o.memory <= storageLimit - storageUsed);
+                if (!o.allocated) continue;
+                free--; storageUsed += o.memory;
+            }
+        }
+        // Return only displaced inputs to escrow, retaining each started batch's
+        // progress. A whole-network outage freezes machines where they are.
         private void RebalanceSlots()
         {
-            if (cpus == 0 || orders.Count <= cpus) return;
+            AllocateSlots();
+            if (cpus == 0 || orders.Count == 0) return;
             foreach (var m in machines)
-            {
-                if (m.job == 0) continue;
-                for (int i = cpus; i < orders.Count; i++)
+                for (int i = 0; i < m.Stations; ++i)
                 {
-                    if (orders[i].number != m.job) continue;
-                    orders[i].suspended.Add(new SuspendedBatch { id = m.product, progress = m.progress });
-                    UndoBatch(m); break;
+                    int number = m.BayJob(i);
+                    if (number == 0) continue;
+                    var o = FindOrder(number);
+                    if (o == null || o.allocated) continue;
+                    using (m.Station(i))
+                    {
+                        o.suspended.Add(new SuspendedBatch { id = m.product, progress = m.progress });
+                        UndoBatch(m);
+                    }
+                }
+        }
+        private static bool Prepared(Order o, Recipe r)
+        {
+            foreach (var c in r.cost) if (Amount(o.held, c.id) < c.count) return false;
+            return true;
+        }
+        // Process controllers request their work after power settlement. Hold a single
+        // launch for them only when a runnable step would otherwise lose every tick
+        // to a large bank of fast, constantly available assembly bays.
+        private void ReserveIndustryDispatch()
+        {
+            reservedDispatch = 0;
+            if (!dynamicEnergy || dispatchLimit <= 1 || orders.Count == 0) return;
+            foreach (var o in orders)
+            {
+                if (!o.allocated) continue;
+                foreach (var step in o.steps)
+                {
+                    var r = Catalog.Recipe(step.id);
+                    if (!ProcessHost(r.machine) || !Prepared(o, r)) continue;
+                    foreach (var host in machines)
+                        if (host.id == r.machine && host.connected && host.product == "" && host.patterns.Contains(r.id) &&
+                            string.IsNullOrEmpty(host.unit?.activeRecipe) && CanProcess(host, r))
+                        {
+                            reservedDispatch = 1; return;
+                        }
                 }
             }
         }
-        private bool Assign(Machine m)
+        private bool BetterIndustrialHost(Machine m, Recipe r)
         {
-            if (!m.connected || m.patterns.Count == 0) return false;
-            for (int i = 0; i < Math.Min(cpus, orders.Count); ++i)
+            bool ready = ProcessProblem(m, r, false) == null;
+            foreach (var other in machines)
             {
-                var o = orders[i];
-                for (int j = 0; j < o.steps.Count; ++j)
-                {
-                    var step = o.steps[j];
-                    if (!m.patterns.Contains(step.id)) continue;
-                    var r = Catalog.Recipe(step.id);
-                    bool ready = true;
-                    foreach (var c in r.cost) if (Amount(o.held, c.id) < c.count) { ready = false; break; }
-                    if (!ready) continue;
-                    foreach (var c in r.cost) Change(o.held, c.id, -c.count);
-                    Change(o.steps, r.id, -r.count);
-                    m.job = o.number; m.product = r.id; m.progress = 0;
-                    for (int k = 0; k < o.suspended.Count; ++k)
-                    {
-                        if (o.suspended[k].id != r.id) continue;
-                        m.progress = o.suspended[k].progress;
-                        o.suspended.RemoveAt(k); break;
-                    }
-                    return true;
-                }
+                if (other == m || other.id != m.id || other.product != "" || !other.connected || !other.startupOK ||
+                    other.rate <= 0 || !string.IsNullOrEmpty(other.unit?.activeRecipe) || !other.patterns.Contains(r.id) ||
+                    !CanProcess(other, r)) continue;
+                bool otherReady = ProcessProblem(other, r, false) == null;
+                if (ready != otherReady ? otherReady : other.patternPriority > m.patternPriority) return true;
             }
             return false;
+        }
+        private bool Assign(Machine m)
+        {
+            if (!m.connected || !m.dispatchEligible || m.patterns.Count == 0 || m.product != "" || orders.Count == 0) return false;
+            bool industrial = ProcessHost(m.id);
+            if (dynamicEnergy && dispatchUsed >= dispatchLimit - (industrial ? 0 : reservedDispatch)) return false;
+            // Oldest dispatch wins among runnable jobs. A blocked first branch cannot
+            // pin other CPUs, and two identical recipes share an individual station.
+            Order choice = null;
+            Recipe selected = null;
+            foreach (var o in orders)
+            {
+                if (!o.allocated || choice != null && o.lastDispatch >= choice.lastDispatch) continue;
+                foreach (var step in o.steps)
+                {
+                    if (!m.patterns.Contains(step.id)) continue;
+                    var r = Catalog.Recipe(step.id);
+                    if (choice == o && r.id != m.preferredPattern) continue;
+                    if (!CanProcess(m, r) || !Prepared(o, r) || industrial && BetterIndustrialHost(m, r)) continue;
+                    choice = o; selected = r;
+                    if (r.id == m.preferredPattern || string.IsNullOrEmpty(m.preferredPattern)) break;
+                }
+            }
+            if (choice == null) return false;
+            foreach (var c in selected.cost) Change(choice.held, c.id, -c.count);
+            Change(choice.steps, selected.id, -selected.count);
+            m.job = choice.number; m.product = selected.id; m.progress = 0;
+            for (int k = 0; k < choice.suspended.Count; ++k)
+            {
+                if (choice.suspended[k].id != selected.id) continue;
+                m.progress = choice.suspended[k].progress;
+                choice.suspended.RemoveAt(k); break;
+            }
+            choice.lastDispatch = ++dispatchSequence;
+            choice.blockedTicks = 0; dispatchUsed++;
+            WarmStart(m);
+            return true;
         }
         private void UpdateOrders()
         {
             for (int i = 0; i < orders.Count; ++i)
             {
                 var o = orders[i];
-                if (o.produced >= o.count)
-                {
-                    if (!CanDeliver(o)) { o.progress = 1; o.status = "等待仓库空间"; o.problem = null; continue; }
-                    Close(o, false); --i; continue;
-                }
+                if (o.produced >= o.count && CanDeliver(o)) { Close(o, false); --i; }
+            }
+            AllocateSlots();
+            Order stalled = null;
+            bool waiting = false;
+            foreach (var o in orders)
+            {
                 o.problem = null;
-                if (i >= cpus)
+                if (o.produced >= o.count) { o.progress = 1; o.status = "等待仓库空间"; continue; }
+                if (!o.allocated)
                 {
-                    o.status = cpus == 0 ? "等待终端供电" : "等待空闲工单位";
+                    o.status = cpus == 0 ? "等待终端供电" : dynamicEnergy && o.memory > storageLimit - storageUsed ? "等待合成存储" : "等待空闲工单位";
                     if (cpus == 0) o.problem = Locate("terminal");
+                    else if (!dynamicEnergy || o.memory <= storageLimit) waiting = true;
                     continue;
                 }
                 bool running = false;
                 float progress = o.doneSeconds;
-                foreach (var s in o.suspended) progress += s.progress * Catalog.Recipe(s.id).seconds;
+                foreach (var s in o.suspended) progress += s.progress * (Catalog.Recipe(s.id)?.seconds ?? 0f);
                 foreach (var m in machines)
-                {
-                    if (m.job != o.number) continue;
-                    progress += (Catalog.Recipe(m.product)?.seconds ?? 0f) * m.progress;
-                    if (!m.connected) { o.problem = m; o.status = Issue(m); }
-                    else running = true;
-                }
-                o.progress = Math.Min(0.999f, progress / Math.Max(0.01f, o.seconds));
-                if (o.problem != null) continue;
-                o.status = running ? "生产中" : "等待设备";
-                if (running) continue;
-                foreach (var s in o.steps)
-                {
-                    var m = FindProvider(Catalog.Recipe(s.id), out var candidate);
-                    if (m == null)
+                    for (int i = 0; i < m.Stations; ++i)
                     {
-                        o.problem = candidate; o.status = "缺样板 · " + Catalog.Name(s.id);
-                        break;
+                        if (m.BayJob(i) != o.number) continue;
+                        progress += (Catalog.Recipe(m.BayProduct(i))?.seconds ?? 0f) * m.BayProgress(i);
+                        if (ProcessHost(m.id) && !m.active && m.connected && m.online && !string.IsNullOrEmpty(m.status))
+                        {
+                            o.problem = m; o.status = m.status;
+                        }
+                        else if (!m.connected || m.rate <= 0) { o.problem = m; o.status = Issue(m); }
+                        else running = true;
                     }
-                    if (!m.connected) { o.problem = m; o.status = Issue(m); break; }
+                o.progress = Math.Min(0.999f, progress / Math.Max(0.01f, o.seconds));
+                if (o.problem == null)
+                {
+                    o.status = running ? "生产中" : dynamicEnergy && dispatchUsed >= dispatchLimit ? "等待派发" : "等待设备";
+                    if (!running)
+                        foreach (var s in o.steps)
+                        {
+                            var r = Catalog.Recipe(s.id);
+                            var m = FindProvider(r, out var candidate);
+                            if (m == null)
+                            {
+                                o.problem = candidate ?? Locate(r.machine);
+                                o.status = candidate == null && o.problem != null ? "检查结构与主网" : "缺样板 · " + Catalog.Name(s.id);
+                                break;
+                            }
+                            if (!m.connected || m.rate <= 0 || !m.dispatchEligible) { o.problem = m; o.status = Issue(m); break; }
+                        }
                 }
+                if (running || o.status == "等待设备" || o.status == "等待派发") o.blockedTicks = 0;
+                else if (lastDispatchTick != ticks && ++o.blockedTicks >= 30) stalled = o;
+            }
+            lastDispatchTick = ticks;
+            if (stalled != null && waiting)
+            {
+                // Three seconds without a runnable provider: lend the slot to a later
+                // job. Inputs remain owned by the blocked order until it resumes.
+                stalled.blockedTicks = 0;
+                orders.Remove(stalled); orders.Add(stalled);
+                RebalanceSlots();
             }
         }
     }

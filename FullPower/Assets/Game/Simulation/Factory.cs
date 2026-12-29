@@ -6,13 +6,14 @@ namespace FullPower
     // All in-flight ingredients, task and device identifiers are values. No scene references
     // or object identity is needed to restore a world via JsonUtility.
     [Serializable]
-    public sealed class Machine
+    public sealed partial class Machine
     {
         public int x, y, z, rot, uid;
         public string id = "", ore = "", selected = "", product = "";
         public int job, made, cursor, elapsedTicks, busyTicks, target;
         public float progress;
         public bool enabled = true, deepSeam;
+        [NonSerialized] public float miningSpeed = 1f;
         public List<string> patterns = new List<string>();
 
         [NonSerialized] public int grid, supply, demand, channels, channelLimit, power, cpus, capacity;
@@ -34,7 +35,7 @@ namespace FullPower
     [Serializable]
     public sealed partial class Factory
     {
-        public bool creative;
+        public bool creative, modern, upgradedGrid;
         public List<Machine> machines = new List<Machine>();
         public List<Stack> stock = new List<Stack>();
         public List<Flow> flows = new List<Flow>();
@@ -53,10 +54,17 @@ namespace FullPower
         [NonSerialized] private Dictionary<string, Stack> inventory;
         [NonSerialized] private Dictionary<string, Flow> statistics;
 
-        public void Initialize(bool creative)
+        public void Initialize(bool creative, bool classic = false)
         {
             this.creative = creative;
+            upgradedGrid = false;
+            space = new SpaceState(); trade = new ExchangeState();
+            subnets = new List<StorageNetwork>(); plantUnits = new List<IndustrialUnit>();
+            sampleBook = new List<string>(); industryNotice = "";
+            ResetStarter(classic);
             commissions = new CommissionState();
+            restocks = new List<RestockRule>();
+            dispatchSequence = lastDispatchTick = dispatchUsed = 0;
             machines.Clear(); stock.Clear(); flows.Clear(); learned.Clear(); claimed.Clear();
             orders.Clear(); history.Clear();
             research = ""; researchProgress = 0; ticks = completed = 0;
@@ -64,11 +72,11 @@ namespace FullPower
             hadPower = hadNetwork = hadCpu = hadController = false;
             bestPatterns = surveyTier = 0;
             AfterLoad();
-            if (!creative)
+            if (!creative && !classic)
             {
                 Add("generator", 1); Add("miner", 2); Add("furnace", 1); Add("cable", 32);
             }
-            else foreach (var item in Catalog.Items) Add(item.id, 999);
+            else if (creative) foreach (var item in Catalog.Items) Add(item.id, 999);
         }
 
         public void AfterLoad()
@@ -93,6 +101,8 @@ namespace FullPower
                 nextUid = Math.Max(nextUid, m.uid + 1);
                 m.patterns ??= new List<string>();
                 m.selected ??= ""; m.product ??= ""; m.ore ??= "";
+                m.NormalizeBays();
+                NormalizePower(m);
             }
             foreach (var order in orders)
             {
@@ -101,6 +111,11 @@ namespace FullPower
             }
             if (Catalog.Tech(research) == null) { research = ""; researchProgress = 0; }
             RestoreCommissions();
+            RestoreRestocks();
+            lastDispatchTick = ticks;
+            StarterAfterLoad();
+            MiningAfterLoad();
+            IndustryAfterLoad();
             Rewire();
             UpdateOrders();
         }
@@ -167,10 +182,14 @@ namespace FullPower
             if (!r.hand) return 0;
             int n = 999;
             foreach (var c in r.cost) n = Math.Min(n, Count(c.id) / c.count);
+            StarterMax(id, ref n);
             return n;
         }
         public string Hand(string id, int batches = 1)
         {
+            string error = null;
+            StarterHand(id, batches, ref error);
+            if (error != null) return error;
             var r = Catalog.Recipe(id);
             if (r == null) return "没有可用配方";
             if (!Unlocked(id)) return "请先研究" + Catalog.Name(r.tech);
@@ -196,6 +215,7 @@ namespace FullPower
             var t = Catalog.Tech(id);
             if (t == null) return "无此研究项目";
             if (HasTech(id)) return "研究已完成";
+            if (id == "satellite_survey" && !creative && (space == null || space.satellites < 1)) return "请先发射一颗测绘卫星";
             if (research != "") return "正在研究" + Catalog.Name(research);
             foreach (var req in t.requires) if (!HasTech(req)) return "请先研究" + Catalog.Name(req);
             return Deficit(t.cost);

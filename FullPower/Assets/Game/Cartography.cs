@@ -14,9 +14,10 @@ namespace FullPower {
         static readonly Color Forest=Hex("2b6b50"),Field=Hex("75a363"),Sea=Hex("336b96"),Beach=Hex("ccad6c"),Rock=Hex("93918d");
         int Depth=>mapHalf*23/32;
         void OpenMap(){
-            surveyOpen=false;
+            surveyOpen=showCards=false;
             mapX=selectedX=Mathf.FloorToInt(game.x);mapZ=selectedZ=Mathf.FloorToInt(game.z);
             mapTextureDirty=true;dragMap=false;markScroll=0;markName="";
+            ProbeMap();
         }
         Vector2 OnMap(int x,int z){
             return new Vector2(Atlas.center.x+(x-mapX)*384f/mapHalf,Atlas.center.y-(z-mapZ)*276f/Depth);
@@ -51,9 +52,14 @@ namespace FullPower {
             }
         }
         void MapPanel(){
+            if(showCards&&F.ModernGeology){MineCardPanel();return;}
             if(surveyOpen){SurveyPanel();return;}
             Window(126,48,1188,714,"大地图","地表勘探   /   "+game.name);
             if(Btn(new Rect(154,114,208,30),"深层勘探   /   地下剖面",true,true,15)){BeginSurvey();return;}
+            if(F.ModernGeology){
+                if(Btn(new Rect(371,114,142,30),"矿区卡与调度",false,true,15)){OpenMineCards();return;}
+                Text(new Rect(525,114,397,30),ScanNames[F.ScanLevel]+"   /   半径 "+F.ScanRadius+" 格   ·   "+DepthNote(),15,Muted,Right);
+            }
             if(Btn(new Rect(1190,118,98,38),"关闭   Esc")){Open("");return;}
             Vector2 local=Event.current.mousePosition-Atlas.center;
             int x=mapX+Mathf.RoundToInt(local.x*mapHalf/384f),z=mapZ-Mathf.RoundToInt(local.y*Depth/276f);
@@ -76,11 +82,23 @@ namespace FullPower {
             }
             if(e.type==EventType.MouseUp&&dragMap){
                 dragMap=false;
-                if(Hover(Atlas)&&Vector2.Distance(e.mousePosition,mapGrab)<5){selectedX=x;selectedZ=z;}
+                if(Hover(Atlas)&&Vector2.Distance(e.mousePosition,mapGrab)<5){
+                    selectedX=x;selectedZ=z;
+                    if(F.ModernGeology&&F.ScanLevel>=4)ProbeMap();
+                }
                 e.Use();
             }
             if(mapTextureDirty)Raster();
             GUI.DrawTexture(Atlas,mapTex,ScaleMode.StretchToFill);Border(Atlas,Edge);
+            if(F.ModernGeology)MapCoverage();
+            if(F.ModernGeology&&showStrataOnMap){
+                foreach(var b in F.mining.cards){
+                    if(b.left==0||b.y>=64)continue;
+                    Mark(b.x,b.z,WorldSurface.OreTint(b.ore),10);
+                    if(Vector2.Distance(OnMap(b.x,b.z),e.mousePosition)<8&&Hover(Atlas))
+                        Tip(Catalog.Name(b.ore)+"    "+CardLocation(b)+"   ·   "+ReserveText(b)+" 份");
+                }
+            }
             foreach(var m in F.machines)Mark(m.x,m.z,m.online?Accent:Red,Mathf.Max(4,350f/mapHalf));
             foreach(var m in game.marks)Mark(m.x,m.z,Gold,11,m.name);
             Mark(Mathf.FloorToInt(game.x),Mathf.FloorToInt(game.z),Ink,10);
@@ -92,9 +110,11 @@ namespace FullPower {
             Text(new Rect(154,707,760,33),"拖动平移   /   滚轮缩放   /   单击选择   /   双击跳转",15,Muted);
             Text(new Rect(610,707,312,33),$"视图宽度  {mapHalf*2+1} 格    ·    北 ↑",15,Muted,Right);
             Text(new Rect(947,114,235,44),"地表资源与标记",18,Ink,Left,true);
-            if(Btn(new Rect(947,171,165,38),"起点矿脉",!markerTab))markerTab=false;
+            if(Btn(new Rect(947,171,165,38),F.ModernGeology?"已勘探矿脉":"起点矿脉",!markerTab))markerTab=false;
             if(Btn(new Rect(1121,171,167,38),"我的标记",markerTab))markerTab=true;
-            if(!markerTab){
+            if(!markerTab&&F.ModernGeology){
+                MapMinerals();
+            }else if(!markerTab){
                 for(int i=0;i<OreIds.Length;i++){
                     var o=OrePoints[i];
                     var r=new Rect(947+i%2*175,221+i/2*62,166,55);

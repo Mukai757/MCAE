@@ -22,24 +22,29 @@ namespace FullPower
             "drive_side","drive_front","molecular_assembler","controller","controller_powered","energy_cell","energy_acceptor","fluix_block",
             "interface","inscriber","miner","generator","furnace","assembler","terminal","cable",
             "cpu","grass","leaves","water","log","cable_skin","generator_top","miner_top",
-            "channel","energy_cell7","quantum_link","crafting_table_top","glowstone"
+            "channel","energy_cell7","quantum_link","crafting_table_top","crafting_table_front","glowstone",
+            "material_calculation_processor","material_logic_processor","storage_cell_64k","redstone_block","chest_face"
         };
 
         public TileAtlas()
         {
-            const int n=512;
+            var names=new List<string>(ids);
+            foreach(var item in Catalog.Items)if(!names.Contains(item.id))names.Add(item.id);
+            int width=16;
+            while(width*width<names.Count)width*=2;
+            int n=64*width;
             texture=new Texture2D(n,n,TextureFormat.RGBA32,true,false) {
                 name="World • tiles",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp,mipMapBias=-0.25f
             };
             var data=new Color32[n*n];
-            for(int i=0;i<ids.Length;i++)
+            for(int i=0;i<names.Count;i++)
             {
-                string id=ids[i];
+                string id=names[i];
                 Texture2D src=i==0? null:Art.Get(id);
                 Color32[] pix=src!=null?src.GetPixels32():null;
                 int w=src==null?1:src.width;
                 int h=src==null?1:src.height;
-                int x0=(i%8)*64,y0=(i/8)*64;
+                int x0=(i%width)*64,y0=(i/width)*64;
                 for(int y=0;y<64;y++)
                 {
                     int t=Mathf.Clamp(y-16,0,31)*Math.Min(w,h)/32+Math.Max(0,h-w);

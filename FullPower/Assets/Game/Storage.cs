@@ -37,26 +37,34 @@ namespace FullPower {
         public List<Marker> marks=new List<Marker>();
         public string[] hotbar={"generator","miner","furnace","cable","assembler","terminal","cpu","controller","stone"};
         public string check="FP-01";
-        public static SaveGame New(string title,int seed,bool creative,float pitch){
+        public SitePlan earthworks=new SitePlan();
+        public static SaveGame New(string title,int seed,bool creative,float pitch,bool classic=false,bool legacy=false){
             var s=new SaveGame {name=title.Trim(),key=Guid.NewGuid().ToString("N"),seed=seed,pitch=pitch};
-            s.factory.Initialize(creative);return s;
+            s.factory.Initialize(creative,classic&&!creative);
+            if(!legacy){
+                s.factory.modern=true;
+                s.factory.InitMining(seed);
+            }
+            if(s.factory.classic){s.hotbar[6]="workbench";s.hotbar[7]="kiln";}
+            return s;
         }
         public void Restore(){
             if(format!=1 || factory==null || dimension!="main" || string.IsNullOrWhiteSpace(name) || check!="FP-01"||hotbar==null||hotbar.Length!=9)
                 throw new InvalidDataException("不兼容的存档");
             ceiling=Mathf.Clamp(ceiling,0,255);pitch=Mathf.Clamp(pitch,35,90);zoom=Mathf.Clamp(zoom,4,30);
             marks??=new List<Marker>();stamps??=new List<Stamp>();edits??=new List<BlockEdit>();
+            earthworks??=new SitePlan();
             factory.AfterLoad();
         }
     }
     public sealed class SaveInfo {
         public string key,name,time;
         public int devices,seed,level,ticks;
-        public bool bad,backup,creative;
+        public bool bad,backup,creative,classic;
         public SaveInfo(string id){key=id;bad=true;name="存档无法读取";}
         public SaveInfo(SaveGame src,bool fromBackup){
             key=src.key;name=src.name;backup=fromBackup;
-            creative=src.factory.creative;devices=src.factory.machines.Count;
+            creative=src.factory.creative;classic=src.factory.classic;devices=src.factory.machines.Count;
             seed=src.seed;ticks=src.factory.ticks;level=src.factory.claimed.Count;
             time=new DateTime(src.lastWrite,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd  HH:mm");
         }

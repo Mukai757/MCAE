@@ -8,7 +8,7 @@ namespace FullPower {
         public static Texture2D Get(string id) {
             if(string.IsNullOrEmpty(id)) return Texture2D.whiteTexture;
             if(textures.TryGetValue(id,out var tex)) return tex;
-            var bytes=Resources.Load<TextAsset>("Pixels/"+id);
+            var bytes=Resources.Load<TextAsset>("Pixels/"+id)??Resources.Load<TextAsset>("MCAE/"+id);
             if(!bytes) {
                 if(id=="stone") return Texture2D.whiteTexture;
                 var tech=Catalog.Tech(id);
@@ -62,6 +62,16 @@ namespace FullPower {
             style.normal.textColor=Color.white;
             return formats[key]=style;
         }
+        static readonly Dictionary<string,GUIStyle> skins=new Dictionary<string,GUIStyle>();
+        public static void Skin(Rect r,string name){
+            if(Event.current.type!=EventType.Repaint||r.width<12||r.height<12)return;
+            if(!skins.TryGetValue(name,out var style)){
+                style=new GUIStyle{border=new RectOffset(5,5,5,5)};
+                style.normal.background=Art.Get("skin_"+name);
+                skins[name]=style;
+            }
+            style.Draw(r,GUIContent.none,false,false,false,false);
+        }
         public static void Box(Rect r,Color fill){
             if(Event.current.type!=EventType.Repaint || r.width<=0||r.height<=0) return;
             var old=GUI.color; GUI.color=fill;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=old;
@@ -101,9 +111,11 @@ namespace FullPower {
             Color bg=primary?Accent:Raised;
             if(hover && enabled) bg=Color.Lerp(bg,primary?Color.white:Edge,.44f);
             if(hover && enabled && UnityEngine.Input.GetMouseButton(0))bg=Color.Lerp(bg,Bg,.15f);
-            Box(r,enabled?bg:A(Raised,.46f));
-            Border(r,!enabled?A(Edge,.44f):primary?A(Ink,.12f):hover?Accent:Edge);
-            Text(r,text,size,!enabled?A(Muted,.57f):primary?Bg:Ink,TextAnchor.MiddleCenter,primary);
+            if(enabled){
+                Skin(r,primary?"active":"button");
+                if(hover&&GUI.enabled){Box(r,A(primary?Accent:Blue,UnityEngine.Input.GetMouseButton(0)?.18f:.09f));Border(r,Accent);}
+            }else{Box(r,A(Raised,.46f));Border(r,A(Edge,.44f));}
+            Text(r,text,size,!enabled?A(Muted,.68f):primary?Accent:Ink,TextAnchor.MiddleCenter,primary);
             return Hit(r,enabled);
         }
         public static void Icon(Rect r,string id) {
@@ -125,7 +137,7 @@ namespace FullPower {
             }
             string name="fpText"+r.x+"."+r.y;
             bool focus=GUI.GetNameOfFocusedControl()==name;
-            Box(r,Bg);Border(r,focus?Accent:Hover(r)?Muted:Edge);
+            Skin(r,"well");Border(r,focus?Accent:Hover(r)?Muted:Edge);
             GUI.SetNextControlName(name);
             string result=GUI.TextField(r,value??"",max,field);
             if(result.Length==0&&!focus) Text(new Rect(r.x+10,r.y,r.width-20,r.height),placeholder,16,Muted);

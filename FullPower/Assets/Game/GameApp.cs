@@ -11,7 +11,7 @@ using Random=UnityEngine.Random;
 namespace FullPower {
     public sealed partial class GameApp:MonoBehaviour {
         const int W=1440,H=810;
-        const string Version="0.9.0";
+        const string Version="1.0.0";
         const TextAnchor Mid=TextAnchor.MiddleCenter,Right=TextAnchor.MiddleRight,Left=TextAnchor.MiddleLeft;
         Camera cam;
         WorkshopAudio sound;
@@ -133,6 +133,7 @@ namespace FullPower {
             inSession=false;demo=null;game=save;
             view=new WorldView(cam,save.seed,save.edits,F);
             panels=new Panels(this);
+            ResetIndustryUI();
             side=save.sideView;slice=Mathf.FloorToInt(save.z);verticalPan=0;scan=false;speed=1;pauseSpeed=1;Slot=-1;simRemainder=0;rotation=0;
             focusHeight=save.ceiling==255?65:save.ceiling+1;
             ClearTool();picked=false;
@@ -173,7 +174,14 @@ namespace FullPower {
         }
         public void Open(string next,Machine m=null){
             EndRoute();
+            if(next=="machine"&&m!=null){
+                if(Factory.Industrial(m.id))next=m.id=="me_drive"?"network":"plant";
+                else if(m.id=="workbench"||m.id=="kiln")next="craft";
+            }
             page=next??"";target=m;focusClear=true;hideUI=false;
+            if(page!=""){dragging=false;pan=false;}
+            if(page=="site")InitSitePanel();
+            if(page=="plant"||page=="network"||page=="industry")EnterIndustryPanel(m);
             if(page=="map")OpenMap();
             if(page=="blueprint")OpenBlueprint();
             if(page=="help")helpTab=0;
@@ -188,7 +196,7 @@ namespace FullPower {
         public void Pin(string id,int index){
             if(index<0||index>=9||Catalog.Item(id)==null)return;
             Hotbar[index]=id;
-            if(Slot==index&&tool!="")tool=id;
+            if(Slot==index&&BuildingTool)tool=id;
         }
         public void Select(string id){
             Open("");ClearTool();
@@ -252,6 +260,10 @@ namespace FullPower {
                 string before=F.research;int done=F.completed;
                 bool wasReady=F.commissions.ready,wasLate=F.commissions.failed;
                 F.Tick();
+                var first=F.UpdateSurvival();
+                if(first!=null)Toast(first);
+                SiteTick();
+                if(F.industryNotice!=""){if(!string.IsNullOrEmpty(F.industryNotice))Toast(F.industryNotice);F.industryNotice="";}
                 if(!wasReady&&F.commissions.ready)Toast("已达到工业委托目标，打开委托板结算");
                 if(!wasLate&&F.commissions.failed)Toast("本次委托已超时，可在委托板重新接取",true);
                 if(!string.IsNullOrEmpty(before)&&string.IsNullOrEmpty(F.research)){
@@ -267,6 +279,7 @@ namespace FullPower {
             }
         }
         void OnGUI(){
+            if(qa)qaEvents++;
             if(cam==null||screen==null||Screen.width<10)return;
             if(offscreen && Event.current.type==EventType.Repaint){
                 var saved=RenderTexture.active;
@@ -289,7 +302,7 @@ namespace FullPower {
             if(screen=="play"){
                 if(page==""){
                     WireInput();
-                    if(!hideUI)Hud();
+                    if(!hideUI){Hud(); SiteOverlay();}
                 }else{
                     Box(Full,A(Bg,.65f));
                     if(page=="map")MapPanel();
@@ -297,6 +310,10 @@ namespace FullPower {
                     else if(page=="help")Guide();
                     else if(page=="victory")Victory();
                     else if(page=="contracts")CommissionPanel();
+                    else if(page=="intro")SurvivalGuide();
+                    else if(page=="upgrade")UpgradePanel(target);
+                    else if(page=="site")SitePanel();
+                    else if(page=="industry"||page=="network"||page=="plant")IndustryPanel(target);
                     else panels.Draw(page,target);
                 }
             } else {
@@ -330,7 +347,7 @@ namespace FullPower {
         void Window(float x,float y,float width,float height,string title,string note=""){
             Box(new Rect(x+6,y+7,width,height),new Color(0,0,0,.25f));
             var r=new Rect(x,y,width,height);Box(r,Bg);
-            Box(new Rect(x,y,width,64),Panel);Border(r,Edge);
+            Skin(new Rect(x,y,width,64),"panel");Border(r,Edge);
             Box(new Rect(x+1,y+1,4,62),Accent);
             Text(new Rect(x+26,y+6,width-42,52),title,24,Ink,Left,true);
             Text(new Rect(x+200,y+6,width-224,52),note,15,Muted,Right);

@@ -8,7 +8,7 @@ using Keys=UnityEngine.KeyCode;
 namespace FullPower {
     public sealed partial class GameApp {
         string newName="",seedText="";
-        bool creative;
+        bool creative, classicStart;
         int menuScroll,listen=-1,settingPage;
         float newPitch=60,initialZoom=9.5f;
         static readonly string[] Flash={"    xxx","   xxx ","  xxx  "," xxxxx ","   xx  ","  xx   "," xx    "};
@@ -84,7 +84,7 @@ namespace FullPower {
                 DrawThumbnail(new Rect(x+46,y+11,96,54),s);
                 Text(new Rect(x+160,y+8,468,32),s.name,20,s.bad?Red:Ink,Left,true);
                 if(!s.bad){
-                    Text(new Rect(x+160,y+40,560,26),$"{(s.creative?"创造":"标准")}   ·   种子 {s.seed}   ·   {s.devices} 台设备   ·   任务 {s.level}/{Catalog.Quests.Count}",15,Muted);
+                    Text(new Rect(x+160,y+40,560,26),$"{(s.creative?"创造":s.classic?"生存 · 经典":"生存 · 工业")}   ·   种子 {s.seed}   ·   {s.devices} 台设备   ·   任务 {s.level}/{Catalog.Quests.Count}",15,Muted);
                     Text(new Rect(x+618,y+9,360,31),s.backup?"可从备份恢复":s.time,16,s.backup?Gold:Muted,Right);
                     Text(new Rect(x+618,y+40,360,25),"运行时长    "+TimeText(s.ticks),14,Muted,Right);
                 }
@@ -125,6 +125,7 @@ namespace FullPower {
         }
         void NewGameForm(SaveInfo copy){
             creative=copy!=null&&copy.creative;
+            classicStart=copy==null||copy.classic;
             newName=copy==null?"新世界 "+(library.Count+1):copy.name+" · 副本";
             if(newName.Length>24)newName=newName.Substring(0,24);
             seedText=copy?.seed.ToString()??"";
@@ -133,7 +134,7 @@ namespace FullPower {
         }
         void CreateForm(){
             bool rename=screen=="rename";
-            int h=rename?276:626;int y=(H-h)/2;
+            int h=rename?276:694;int y=(H-h)/2;
             Window(304,y,832,h,rename?"编辑世界名称":"创建新的世界",rename?"仅修改显示名称":"单人世界    /    256 层");
             Text(new Rect(344,y+90,190,46),"世界名称",17,Ink,Left,true);
             newName=UI.Input(new Rect(507,y+90,589,46),newName,"输入世界名称",24);
@@ -142,17 +143,31 @@ namespace FullPower {
                 seedText=UI.Input(new Rect(507,y+154,461,46),seedText,"留空随机生成，或填写数字与文字",32);
                 if(Btn(new Rect(981,y+154,115,46),"随机"))seedText=Storage.ParseSeed("").ToString();
                 Text(new Rect(344,y+226,190,45),"游戏模式",17,Ink,Left,true);
-                if(Btn(new Rect(507,y+226,288,45),"标准",!creative))creative=false;
+                if(Btn(new Rect(507,y+226,288,45),"生存",!creative))creative=false;
                 if(Btn(new Rect(808,y+226,288,45),"创造",creative))creative=true;
-                Text(new Rect(507,y+278,600,34),creative?"无限物资，全部研究可用。保留真实的供电、样板和生产规则。":"开局有基础设备。完成任务、研究技术，让机器接管生产。",15,Muted);
-                Box(new Rect(344,y+326,752,1),Edge);
-                Text(new Rect(344,y+346,264,42),"初始镜头",17,Ink,Left,true);
-                newPitch=AnglePicker(y+346,newPitch);
-                Text(new Rect(344,y+401,140,42),"视野范围",17,Ink,Left,true);
+                Text(new Rect(344,y+286,155,45),"开局物资",17,Ink,Left,true);
+                if(!creative){
+                    if(Btn(new Rect(507,y+286,288,45),"经典   ·   空背包",classicStart))classicStart=true;
+                    if(Btn(new Rect(808,y+286,288,45),"工业   ·   基础设备",!classicStart))classicStart=false;
+                }else{
+                    Box(new Rect(507,y+286,589,45),Panel);
+                    Text(new Rect(507,y+286,589,45),"物资无限，全部研究已解锁",16,Accent,Mid,true);
+                }
+                string info=creative?"免费建造与制作，供电、样板和频道照常运行。":
+                    classicStart?"从原木、工作台和木镐起步。首台矿机投产后赠送第二台矿机、电炉和线缆。":
+                    "自带发电机、两台矿机、电炉和 32 根线缆，可以直接建设铜铁生产线。";
+                Text(new Rect(507,y+340,596,40),info,15,Muted,Left,false,true);
+                Box(new Rect(344,y+394,752,1),Edge);
+                Text(new Rect(344,y+414,155,42),"初始镜头",17,Ink,Left,true);
+                newPitch=AnglePicker(y+414,newPitch);
+                Text(new Rect(344,y+469,140,42),"视野范围",17,Ink,Left,true);
                 string[] labels={"近景","标准","远景"};
                 float[] zooms={6.5f,9.5f,14.5f};
-                for(int i=0;i<3;i++)if(Btn(new Rect(507+i*200,y+401,189,42),labels[i],initialZoom==zooms[i]))initialZoom=zooms[i];
-                Text(new Rect(344,y+464,752,53),"在任意地点都能存取本世界的物资。电力和合成指令沿相邻的设备与线缆传递。",16,Muted,Left,false,true);
+                for(int i=0;i<3;i++)if(Btn(new Rect(507+i*200,y+469,189,42),labels[i],initialZoom==zooms[i]))initialZoom=zooms[i];
+                Icon(new Rect(344,y+543,33,33),!creative&&classicStart?"workbench":"terminal");
+                Text(new Rect(393,y+533,703,53),!creative&&classicStart?
+                    "按 Z 切换采集，按 0 切回安全点击。点击左上角开局目标查看每一步的图解。":
+                    "在任意地点都能存取本世界的物资。电力和合成指令沿相邻的设备与线缆传递。",16,Muted,Left,false,true);
             }
             bool valid=!string.IsNullOrWhiteSpace(newName);
             if(Btn(new Rect(344,y+h-80,226,50),"取消   Esc")){Escape();return;}
@@ -167,7 +182,7 @@ namespace FullPower {
                         }
                         else {
                             if(inSession&&!Save(false))return;
-                            var fresh=SaveGame.New(newName,Storage.ParseSeed(seedText),creative,newPitch);
+                            var fresh=SaveGame.New(newName,Storage.ParseSeed(seedText),creative,newPitch,!creative&&classicStart);
                             fresh.zoom=initialZoom;fresh.showHints=opt.hints;
                             disk.Save(fresh);StartGame(fresh);
                         }
@@ -193,7 +208,7 @@ namespace FullPower {
             if(Btn(new Rect(534,307,372,49),"保存游戏    F5"))Save();
             if(Btn(new Rect(534,368,372,49),"加载存档")){if(Save(false))Browse("pause");}
             if(Btn(new Rect(534,429,372,49),"游戏设置"))StartSettings("pause");
-            if(Btn(new Rect(534,490,372,49),"操作指南    H")){Change("play");Open("help");}
+            if(Btn(new Rect(534,490,372,49),"操作指南    "+PanelKey(9))){Change("play");Open("help");}
             if(Btn(new Rect(534,551,372,49),"保存并返回主菜单"))Ask("返回主菜单","保存世界并停止生产。下次载入后继续。",StopToMenu);
             if(Btn(new Rect(534,612,372,49),"保存并退出桌面"))Ask("退出游戏","确认保存进度并退出？",()=>{if(Save(false))Application.Quit();});
         }
@@ -209,6 +224,8 @@ namespace FullPower {
             var k=e.keyCode;e.Use();
             if(k==Keys.F1||k==Keys.F2||k==Keys.F5||k==Keys.F11||(int)k>=(int)Keys.Mouse0||
                 ((int)k>=(int)Keys.Alpha0&&(int)k<=(int)Keys.Alpha9)||k==Keys.W||k==Keys.S||k==Keys.A||k==Keys.D||
+                k==Keys.Z||k==Keys.J||k==Keys.I||k==Keys.Q||k==Keys.LeftBracket||k==Keys.RightBracket||
+                k==Keys.UpArrow||k==Keys.DownArrow||k==Keys.LeftArrow||k==Keys.RightArrow||
                 k==Keys.LeftShift||k==Keys.LeftControl||k==Keys.LeftAlt||k==Keys.RightShift||k==Keys.RightControl||k==Keys.RightAlt){
                 Toast("该按键为系统或镜头保留",true);listen=-1;return;
             }
@@ -247,10 +264,11 @@ namespace FullPower {
                 Text(new Rect(344,578,745,57),disk.Root,15,Ink,TextAnchor.UpperLeft,false,true);
             }else{
                 for(int i=0;i<keys.Length;i++){
-                    int x=344+(i/10)*388,y=225+i%10*41;
+                    int x=344+(i/10)*388,y=220+i%10*39;
                     Text(new Rect(x,y,172,34),Bindings[i],16,Ink);
                     if(Btn(new Rect(x+176,y,188,34),listen==i?"按下新按键":keys[i].ToString(),listen==i))listen=listen==i?-1:i;
                 }
+                Text(new Rect(344,614,752,31),"固定按键     Z  切换采集    /    0  安全点击    /    J  施工    /    I  工业调度",15,Muted,Mid);
             }
             if(Btn(new Rect(344,656,240,46),"恢复默认")){
                 opt=new Options();ApplyOptions();

@@ -76,7 +76,7 @@ namespace FullPower {
                 if(!string.IsNullOrEmpty(err))break;
                 placed++;
                 var machine=At(p);
-                if(machine.id=="miner")machine.deepSeam=view.Rich(p.x,p.y-1,p.z);
+                if(machine.id=="miner"&&!F.ModernGeology)machine.deepSeam=view.Rich(p.x,p.y-1,p.z);
                 if(machine.id=="furnace"||machine.id=="assembler"){
                     err=F.SetRecipe(machine,t.recipe);
                     if(!string.IsNullOrEmpty(err))break;

@@ -39,6 +39,15 @@ namespace FullPower
                 case "nickel_ore":return new Color(.85f,.91f,.46f);
                 case "gold_ore":return new Color(1f,.81f,.16f);
                 case "platinum_ore":return new Color(.56f,.67f,1f);
+                case "diamond_ore":return new Color(.12f,1f,.91f);
+                case "lapis_ore":return new Color(.23f,.41f,1f);
+                case "emerald_ore":return new Color(.25f,1f,.54f);
+                case "lead_ore":return new Color(.69f,.58f,.81f);
+                case "aluminum_ore":return new Color(.91f,.81f,.76f);
+                case "osmium_ore":return new Color(.41f,.79f,.91f);
+                case "uranium_ore":return new Color(.72f,.96f,.19f);
+                case "tungsten_ore":return new Color(.69f,.71f,.8f);
+                case "iridium_ore":return new Color(1f,.6f,.93f);
                 default:return Color.white;
             }
         }
@@ -50,6 +59,7 @@ namespace FullPower
                 case "log":return top?"oak_log_top":"oak_log";
                 case "leaves":return "oak_leaves";
                 case "water":return "water_still";
+                case "wood":return "plank";
                 default:return id;
             }
         }

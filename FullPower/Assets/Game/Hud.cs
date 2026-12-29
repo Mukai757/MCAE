@@ -14,7 +14,7 @@ namespace FullPower {
         static string Brief(int count)=>count>=1000000?(count/1000000f).ToString("0.#")+"M":count>=10000?(count/1000f).ToString("0.#")+"k":count.ToString();
         static void Tile(Rect r,bool highlight=false){
             Box(new Rect(r.x+2,r.y+3,r.width,r.height),Color.black*.20f);
-            Box(r,A(Bg,.95f));Border(r,highlight?Accent:A(Edge,.86f));
+            Skin(r,"panel");if(highlight)Border(r,Accent);
         }
         void Hud(){
             // Large uninterrupted centre area for world interaction.
@@ -48,20 +48,29 @@ namespace FullPower {
             Objectives();
             CameraPanel();
             Hotkeys();
+            Tile(new Rect(18,356,280,48));
+            if(Btn(new Rect(24,362,86,36),"施工  J",tool=="site",true,15,"铺设地板、整地和工程开挖"))Open("site");
+            if(Btn(new Rect(116,362,86,36),"工业  I",false,true,15,"大型设备、子网、贸易与轨道工程"))Open("industry");
+            if(Btn(new Rect(208,362,84,36),"扳手",tool=="wrench",true,15,"点击机器旋转，Shift 点击查看设备"))ChooseTool("wrench");
             if(picked){
                 var r=new Rect(18,545,267,106);Tile(r);
                 Icon(new Rect(32,561,36,36),hoverId=="air"?"iron_pickaxe":hoverId);
                 Text(new Rect(80,553,191,28),Catalog.Name(hoverId),17,Ink,Left,true);
                 Text(new Rect(80,581,193,23),$"X {pointed.x}   Y {pointed.y}   Z {pointed.z}",14,Muted);
-                string state=hovered!=null?hovered.status:Catalog.IsOre(hoverId)?"放置采矿机可持续开采":hoverId=="bedrock"?"地底边界":hoverId=="air"?"可以在剖面上放置方块":"空手左键采集";
+                string state=hovered!=null?hovered.status:hoverId=="bedrock"?"地底边界":hoverId=="air"?"可以在剖面上放置方块":
+                    tool=="harvest"?(F.CanDig(hoverId)??"左键获取 "+Catalog.Name(F.DropId(hoverId))):
+                    Catalog.IsOre(hoverId)?"在附近勘探并部署采矿机":"按 Z 采集   ·   0 安全点击";
                 Text(new Rect(32,608,241,34),state,15,hovered!=null&&!hovered.online?Gold:Accent);
             }
             string hint=pickBlueprint>0?(pickBlueprint==1?"蓝图   ·   点击矩形第一角":"蓝图   ·   点击对角确认范围"):
                 activeStamp!=null?"蓝图   "+activeStamp.name+"     /     "+activeStamp.tiles.Count+" 台设备   ·   "+keys[10]+" 旋转":
+                tool=="site"?SiteHint:
+                tool=="harvest"?F.PickName+"    ·    左键采集    /    右键切回安全点击":
+                tool=="wrench"?"扳手    ·    旋转设备    /    Shift + 点击检查":
                 tool=="remove"?"拆除模式    ·    左键拖动回收    /    右键取消":
                 tool=="cable"?(routing?"线路   × "+route.Count+"     ·    "+keys[10]+" 切换拐弯方向    /    右键取消":"线缆    ·    拖动铺设，或依次点选两台设备    /    右键取消"):
                 tool!=""?Catalog.Name(tool)+"    ·    朝"+Compass[rotation]+"    /    "+keys[10]+" 旋转    ·    右键取消":
-                game.showHints?(side?"W S 上下移动    Ctrl + 滚轮切换剖面    V 返回俯视":"WASD 平移    滚轮缩放    左键采集或检查    "+keys[9]+" 指南"):"";
+                game.showHints?(side?"W S 上下移动    Ctrl + 滚轮切换剖面    V 返回俯视":"安全点击    ·    左键检查    Z 采集    "+keys[9]+" 指南"):"";
             if(!string.IsNullOrEmpty(reject)&&picked&&tool!="remove")hint=reject;
             if(!string.IsNullOrEmpty(hint)){
                 float size=Mathf.Clamp(Style(15).CalcSize(new GUIContent(hint)).x+36,210,740);
@@ -70,11 +79,11 @@ namespace FullPower {
             }
             if(F.orders.Count>0){
                 var o=F.orders[0];
-                var r=new Rect(1156,565,266,86);
+                var r=new Rect(1156,584,266,74);
                 Tile(r,Hover(r));
-                Text(new Rect(1170,569,237,26),"工单   "+Catalog.Name(o.id)+" × "+o.count,16,Ink,Left,true);
-                Text(new Rect(1170,596,235,26),o.status,14,Muted);
-                Bar(new Rect(1170,632,235,5),o.progress);
+                Text(new Rect(1170,588,237,26),"工单   "+Catalog.Name(o.id)+" × "+o.count,16,Ink,Left,true);
+                Text(new Rect(1170,612,235,26),o.status,14,Muted);
+                Bar(new Rect(1170,643,235,5),o.progress);
                 if(Hit(r))panels.ShowOrder(o.number);
             }
         }
@@ -99,6 +108,15 @@ namespace FullPower {
             Text(new Rect(213,86,69,27),busy?F.researchProgress.ToString("P0"):keys[5].ToString(),14,Accent,Right);
             Bar(new Rect(78,120,203,5),busy?F.researchProgress:F.creative?1f:F.learned.Count/(float)Catalog.Techs.Count,Blue);
             if(Hit(research))Open("research");
+            if(F.ShowIntro){
+                var intro=new Rect(18,148,280,126);Tile(intro,Hover(intro));
+                Box(new Rect(18,148,3,126),Gold);
+                Text(new Rect(34,153,213,32),F.IntroTitle,16,Ink,Left,true);
+                Text(new Rect(223,153,60,32),(F.IntroStep+1)+" / "+F.IntroCount,14,Gold,Right);
+                Bar(new Rect(34,187,246,4),F.IntroStep/(float)F.IntroCount,Gold);
+                Text(new Rect(34,196,249,72),F.IntroHint,14,Muted,Left,false,true);
+                if(Hit(intro))Open("intro");return;
+            }
             var q=Catalog.Quest(Tracked);
             if(q==null||F.Claimed(q.id))q=F.NextQuest();
             var r=new Rect(18,148,280,game.showHints&&q!=null?126:62);
@@ -157,7 +175,8 @@ namespace FullPower {
             if(Btn(new Rect(1354,349,68,40),"起点",false,true,15,keys[14].ToString())){Jump(0,0);Surface();}
             if(Btn(new Rect(1354,396,68,40),"网格",opt.grid,true,15,keys[15].ToString()))opt.grid=!opt.grid;
             if(Btn(new Rect(1354,443,68,40),"拆除",tool=="remove",true,15,keys[12].ToString())){bool off=tool=="remove";ClearTool();if(!off)tool="remove";}
-            if(Btn(new Rect(1354,490,68,40),"空手",tool==""&&activeStamp==null&&pickBlueprint==0,true,15,"取消放置   /   右键"))ClearTool();
+            if(Btn(new Rect(1354,490,68,40),F.PickName,tool=="harvest",true,15,"Z    采集资源，镐子永久升级"))ChooseTool("harvest");
+            if(Btn(new Rect(1354,537,68,40),"点击",SafeClick,true,15,"0    仅查看或操作机器，不破坏方块"))ClearTool();
         }
         void Hotkeys(){
             var bar=new Rect(372,700,696,94);Tile(bar);
@@ -165,7 +184,7 @@ namespace FullPower {
                 var id=Hotbar[i];float x=381+i*76;
                 var slot=new Rect(x,709,70,76);
                 bool sel=Slot==i;
-                Box(slot,sel?Hex("1d574e"):Hover(slot)?Edge:Panel);
+                Skin(slot,sel?"active":"slot");
                 Border(slot,sel?Accent:Hover(slot)?Muted:Edge,sel?2:1);
                 bool unlocked=F.Unlocked(id);
                 Text(new Rect(x+7,711,18,20),(i+1).ToString(),13,sel?Accent:Muted,Left,true);
@@ -197,7 +216,8 @@ namespace FullPower {
         }
         void MapTags(){
             if(side){MarkDeposit();return;}
-            if((game.showHints&&(F.ticks<2000||!F.Claimed("dig")))||scan){
+            if(F.ModernGeology&&scan)MineTags();
+            else if((game.showHints&&(F.ticks<2000||!F.Claimed("dig")))||scan){
                 for(int i=0;i<(scan?OreIds.Length:2);i++){
                     var v=OrePoints[i];var p=Project(v.x+.5f,65.1f,v.y+.5f);
                     if(p.x<55||p.x>1340||p.y<113||p.y>670||view.Get(v.x,64,v.y)!=OreIds[i])continue;

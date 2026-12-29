@@ -12,6 +12,9 @@ namespace FullPower
         readonly List<string> chapters = new List<string>();
         string[] chapterNames;
         string selectedQuest, selectedTech;
+        string researchSearch = "";
+        bool onlyAvailable;
+        readonly List<Tech> shownTechs = new List<Tech>();
         int chapter;
         float cancelTechUntil;
 
@@ -174,7 +177,7 @@ namespace FullPower
         {
             Split();
             if (Catalog.Techs.Count == 0) return;
-            if (entering) cancelTechUntil = 0;
+            if (entering) { cancelTechUntil = 0; researchSearch = ""; onlyAvailable = false; }
             if (Catalog.Tech(selectedTech) == null)
                 selectedTech = !string.IsNullOrEmpty(F.research) ? F.research : Catalog.Techs[0].id;
             int total = 0;
@@ -182,20 +185,36 @@ namespace FullPower
             Label(PadX, Top + 14, PadW - 128, $"已掌握   {total} / {Catalog.Techs.Count}", Ink);
             Text(new Rect(PadX + PadW - 128, Top + 14, 128, 24), F.creative ? "全技术开放" : !string.IsNullOrEmpty(F.research) ? "研究中" : "待选项目", 14, Accent, TextAnchor.MiddleRight);
             Bar(new Rect(PadX, Top + 45, PadW, 5), (float)total / Catalog.Techs.Count);
-            Rect area = new Rect(PadX, Top + 65, PadW, Height - 81);
+            string filter = UI.Input(new Rect(PadX, Top + 62, 246, 35), researchSearch, "搜索科技或作用", 24);
+            if (filter != researchSearch) { researchSearch = filter; techScroll.Reset(); }
+            if (Btn(new Rect(PadX + 254, Top + 62, 130, 35), onlyAvailable ? "只看待研究" : "全部研究", onlyAvailable, true, 15, "切换为尚未掌握的研究")) {
+                onlyAvailable = !onlyAvailable; techScroll.Reset();
+            }
+            shownTechs.Clear();
+            foreach (var t in Catalog.Techs) {
+                if (onlyAvailable && F.HasTech(t.id)) continue;
+                if (filter != "" && (t.name + t.id + t.desc).IndexOf(filter, StringComparison.OrdinalIgnoreCase)<0) continue;
+                shownTechs.Add(t);
+            }
+            Rect area = new Rect(PadX, Top + 111, PadW, Height - 127);
             const float step = 60;
-            if (entering) techScroll.Reveal(Catalog.Techs.IndexOf(Catalog.Tech(selectedTech)), step, area.height);
-            techScroll.Begin(area, Catalog.Techs.Count * step - 6, Bg, Accent);
-            int last = techScroll.Last(step, Catalog.Techs.Count);
+            if (shownTechs.Count == 0) Text(new Rect(PadX, Top + 123, PadW, 55), "没有符合条件的研究", 16, Muted, TextAnchor.MiddleCenter);
+            if (shownTechs.Count>0 && !shownTechs.Contains(Catalog.Tech(selectedTech))) {
+                selectedTech=shownTechs[0].id;techCost.Reset();cancelTechUntil=0;
+            }
+            if (entering) techScroll.Reveal(shownTechs.IndexOf(Catalog.Tech(selectedTech)), step, area.height);
+            techScroll.Begin(area, shownTechs.Count * step - 6, Bg, Accent);
+            int last = techScroll.Last(step, shownTechs.Count);
             for (int i = techScroll.First(step); i < last; i++)
             {
-                Tech value = Catalog.Techs[i];
+                Tech value = shownTechs[i];
                 bool done = F.HasTech(value.id), busy = F.research == value.id;
                 string reason = F.CanResearch(value.id);
                 Color hue = done ? Muted : busy ? Blue : reason == null ? Accent : Gold;
                 string state = done ? "已掌握" : busy ? F.researchProgress.ToString("P0") : reason == null ? "可研究" : "待解锁";
                 string caption = value.requires.Count > 0 ? "前置   " + Name(value.requires[0]) : "基础研究";
-                if (value.requires.Count > 1) caption += "、" + Name(value.requires[1]);
+                if (value.requires.Count == 2) caption += "、" + Name(value.requires[1]);
+                if (value.requires.Count > 2) caption += " 等 " + value.requires.Count + " 项";
                 Rect r = new Rect(0, techScroll.Y(i, step), techScroll.Width, step - 6);
                 if (ListItem(r, selectedTech == value.id, value.icon, value.name, caption, state, hue, value.desc))
                 {
@@ -219,11 +238,14 @@ namespace FullPower
             for (int i = 0; i < t.requires.Count; i++)
             {
                 string req = t.requires[i];
-                if (Btn(new Rect(DX + 104 + 214 * i, Top + 117, 205, 36), Name(req) + (F.HasTech(req) ? "   ·   已掌握" : "   ·   查看"), false, true, 14))
+                float step = Mathf.Min(225, (DW - 98) / t.requires.Count);
+                string status = F.HasTech(req) ? "已掌握" : "查看";
+                if (Btn(new Rect(DX + 104 + step * i, Top + 117, step - 6, 36), Name(req) + (step < 172 ? "" : "  ·  " + status), F.HasTech(req), true, 14, Name(req) + "  ·  " + status))
                 {
                     selectedTech = req;
                     cancelTechUntil = 0;
-                    techScroll.Reveal(Catalog.Techs.IndexOf(Catalog.Tech(req)), 60, Height - 81);
+                    researchSearch = ""; onlyAvailable=false; techCost.Reset();
+                    techScroll.Reveal(Catalog.Techs.IndexOf(Catalog.Tech(req)), 60, Height - 127);
                 }
             }
             Label(DX, Top + 173, DW, $"研究材料   /   耗时 {t.seconds} 秒");

@@ -59,7 +59,7 @@ namespace FullPower {
                 // Adjacent devices already conduct. Their cells never consume new cable.
                 if(At(p)==null){
                     route.Add(p);wireIds.Add("cable");wireTurns.Add(0);
-                    if(p.y<1||p.y>255||Block(p)!="air")issue="路径被方块占用，请换向或清理地形";
+                    if(p.y<1||p.y>255||Block(p)!="air"||F.ReservedCell(p.x,p.y,p.z))issue="路径被方块占用，请换向或清理地形";
                 }
                 if(p==goal)break;
                 if(p.x!=goal.x&&((rotation&1)==0||p.y==goal.y&&p.z==goal.z))p.x+=Math.Sign(goal.x-p.x);
