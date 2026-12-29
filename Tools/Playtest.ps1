@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $exe=Join-Path $root 'Release\FullPower\FullPower.exe'
 $log=Join-Path $root 'BuildLogs\PlayerQA.log'
-$proc=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList "-fpVerify -screen-fullscreen 0 -screen-width $Width -screen-height $Height -force-d3d11 -logFile `"$log`""
+$proc=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList "-fpVerify -fpCaptureUI -screen-fullscreen 0 -screen-width $Width -screen-height $Height -force-d3d11 -logFile `"$log`""
 Write-Output "Verifying process $($proc.Id)"
 if (!$proc.WaitForExit(165000)) {throw 'Test timed out. Inspect the player log.'}
 Get-Content -LiteralPath $log -Encoding UTF8 | Select-String 'CHECK_FAIL|Exception|ERROR:|QA_FINISHED|QA_TIMEOUT'|Select-Object -First 36|ForEach-Object {$_.Line}

@@ -14,6 +14,7 @@
     <Compile Include="../../FullPower/Assets/Game/World/VoxelTerrain.cs" Link="Game/VoxelTerrain.cs" />
     <Compile Include="../../FullPower/Assets/Game/World/VoxelRay.cs" Link="Game/VoxelRay.cs" />
     <Compile Include="../../FullPower/Assets/Game/World/WorldChecks.cs" Link="Game/WorldChecks.cs" />
+    <Compile Include="../../FullPower/Assets/Game/Simulation/**/*.cs" Link="Game/Simulation/%(Filename)%(Extension)" />
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(CoreDll)</HintPath>
       <Private>true</Private>

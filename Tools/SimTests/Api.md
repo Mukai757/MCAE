@@ -1,12 +1,12 @@
 # Simulation API, namespace FullPower
-Successful actions return **null**, errors return a Chinese explanation. IDs are lowercase strings. Production and tech are scoped to the Factory instance (one per world). Initialize a new instance with `Initialize(creative)`, call `AfterLoad()` on deserialization and advance `Tick()` ten times per game second.
+Successful actions return **null**. Failures return a Chinese explanation. IDs are lowercase strings. Production and tech belong to one Factory instance per world. For a new world set `modern = true` and call `Initialize(creative, classic)`. Call `AfterLoad()` after deserialization and advance `Tick()` ten times per game second. A legacy save missing the modern flag retains its original electric rules until new hardware is installed or a power priority is applied.
 
 ## Static definitions
 - Catalog.Items, Catalog.Recipes, Catalog.Quests, Catalog.Techs are static List<ItemDef>, List<Recipe>, List<Quest>, List<Tech> respectively.
 - Catalog.Name(string id) string for items/tech/quests. Catalog.Item(id), Catalog.Recipe(id), Catalog.Tech(id), Catalog.Quest(id) return relevant object or null. Catalog.IsOre(id), Catalog.IsMachine(id) bool.
 - ItemDef: string id, name, desc, category, tech (required research id, "" = none); bool machine. category one of "设备","矿物","材料","零件","地形".
 - Stack: string id; int count. All cost lists use List<Stack>.
-- Recipe: string id (= output item id), name, desc, machine ("furnace"/"assembler"), tech (required research); bool hand; int count (output per batch); List<Stack> cost (per batch); float seconds (time per batch). furnace handles smelting, assembler handles all other recipes.
+- A recipe stores the item ID, description, machine ID, research requirement, hand-crafting flag, batch yield, input stacks and serial duration in seconds. Standard processing uses the furnace or assembler. Industrial recipes name their required controller. The controller's structure, temperature and main storage connections also constrain pattern compatibility.
 - Tech: string id,name,desc,icon (item id); int seconds; List<string> requires (tech ids), List<Stack> cost. Effects described by desc.
 - Quest: string id,name,desc,icon (item id),chapter; int goal; List<Stack> rewards. Quests auto track cumulatively, no prerequisite to claim, chapter grouping. 
 - Material and component IDs include iron_ingot copper_ingot tin_ingot nickel_ingot silver_ingot platinum_ingot gold_ingot coal quartz redstone plate wire motor circuit pattern processor alloy core battery.
@@ -30,7 +30,29 @@ Successful actions return **null**, errors return a Chinese explanation. IDs are
 
 ## Machine
 - Coordinates x, y, z and rot are integers. id, ore, status are strings. online and active report current power and operation. Additional fields include int uid, grid, supply, demand, channels, channelLimit (its connected grid totals), power (this device kW demand), made (total output), job (0 if not executing an order). float progress, rate (power fraction 0..1), utilization (0..1). string selected (recipe for continuous operation, "" off, "*" all), product (actual current recipe), bool enabled, List<string> patterns.
-- "automation" research unlocks terminal, assembler & patterns; "parallel" unlocks CPU; "channels" unlocks controller. Place adjacent to connect (six faces including vertical). Power and signal run through every enabled machine and cable. One online terminal provides one basic order slot and 4 automatic machine channels. CPUs expand slots, controller expands channels. One registered pattern per recipe per machine, zero additional throughput until connected. 
+- The automation technology unlocks the terminal, assembler and patterns. The parallel and channels technologies unlock the CPU and controller. Six-face adjacency connects wires and devices. Workbenches, kilns and fluid pipes are insulated. One powered terminal provides one basic order slot and 4 automatic machine channels per network. CPUs expand slots and controllers expand channel limits.
+
+## Retrofitting and station operation
+
+- `QuoteUpgrade(m, size, grade)` reports net `delta` stacks, `removedBatches`, returned continuous inputs and the first validation error. Positive stacks must be paid and negative stacks return to public inventory. `Upgrade(m, size, grade)` validates again before moving any parts. A rack retains the exact control board cost paid, including across research and reload.
+- The supported sizes are 1, 3, 5, 7 and 9. Each station uses a real machine, all kits up to its grade and one of each performance module installed on its host. The dispatch interface is shared. A patterned machine uses a single channel at every size. `InstallPart(m, id)` and `RemovePart(m, index)` install and refund actual quantities.
+- `Machine.Stations` includes the original station at index 0. Use `BayProduct(i)`, `BayJob(i)`, `BayProgress(i)`, `BayWarmth(i)`, `BayStatus(i)` and `BayRecipe(i)` to inspect any station. `SetBayRecipe(m, index, id)` accepts an empty string to inherit the host, a minus sign for orders only, an asterisk for rotation, or a named recipe.
+- Continuous processing research adds one heat step per completed identical batch, up to five. Each step shortens the next batch by 5 percent and adds 4 percent of the module-adjusted power demand. Missing power and inputs preserve heat. Recipe changes reset it. The thermal recovery module cancels this power increment.
+
+## Dispatch and replenishment
+
+- Each connected terminal network supplies one slot, 256 storage units and two launches per tick. Each connected CPU supplies the same. An online `job_memory` adds 1,024 storage units and a `coprocessor` adds four launches per tick. Both use one channel. A patterned host fitted with `augment_parallel` adds two launches.
+- `Plan.memory` charges eight units per unique recipe plus one unit per scheduled batch. `Order.memory` records the original estimate. Read `storageUsed`, `storageLimit`, `dispatchUsed` and `dispatchLimit` on the factory. Displacing active orders returns their inputs to private escrow and keeps progress for each suspended batch.
+- `SetPatternPriority(m, -2..2)` sets host preference. `PreferPattern(m, id)` favors one pattern among runnable branches of the same order. Independent orders take turns. A blocked order can lend its slot to a later order after 30 simulation ticks.
+- `SetRestock(id, low, high, minBattery)` watches an unlocked crafted product. Inventory below low starts replenishment toward high in whole batches. `PendingOutput(id)` counts uncollected orders and active continuous work. Rules check every ten ticks, permit one concurrent automatic order per product, and retry after 300 ticks on cancellation. They do not register patterns or request replication. `ToggleRestock(id)` and `RemoveRestock(id)` leave current jobs unchanged.
+
+## Dynamic power
+
+- `SetPowerPriority(m, level)` accepts −1, 0, 1 and 2. Higher classes get first access. Within a class, local demand is settled before remote demand. A shortfall reduces the rate proportionally within an island. Radio receiver islands rotate turns. Startup requests are all-or-nothing and a failed peak consumes no energy.
+- One unit in `stored` or `fuel` is one kilowatt for one simulation tick, equal to 0.1 kJ. A coal unit stores 76,800 such units. Each generator can use 320 per tick. A cell stores 360,000 and moves up to 720 per tick. `FuelCharging(m, enabled)` opts a cell into burning additional coal for charging.
+- `ConfigureFlux(m, name, enabled)` configures a sender, receiver or energy hatch. An empty name selects the main channel. Radio energy comes only from local producers and cells. Receiver islands cannot re-export imported power. Neither channels nor item-network connections travel over radio.
+- `supply` is potential capacity, `demand` includes requested startup peaks and `consumedKW` is accepted load. `wirelessKW` counts transfers once. `chargingKW`, `dischargedKW`, `batteryCapacity`, `batteryStored` and `BatteryPercent` summarize connected storage. For one island inspect `Machine.supply`, `demand`, `gridIn` and `gridOut`.
+- The Unity entry point is `OpenUpgrade(machine, tab)`. Tabs 0 through 3 are retrofitting, station dispatch, electricity and replenishment. Passing a null machine enables selection from the panel.
 
 ## Industrial commissions
 - `CommissionsOpen` becomes true when the factory first completes a core order. Each world has a separate `commissions` value. The HUD can observe `active`, `ready`, `failed`, `wins`, `points`, `round` and the current dispatch via `CurrentCommission`.
@@ -43,6 +65,7 @@ Successful actions return **null**, errors return a Chinese explanation. IDs are
 
 Run `dotnet run --project Tools/SimTests -c Release` from the workspace root. The .NET 8 test harness compiles the production simulation sources directly. It has no external test dependencies and never reads or writes player saves.
 
-- The campaign test uses an unmodified standard starter inventory and the public factory commands. It passes ore IDs in place of terrain picking, walks all 15 tasks, researches all 8 technologies and places a final core order.
+- Two campaign tests use the unmodified industrial starter inventory and public factory commands. They pass ore IDs in place of terrain picking, walk all 15 tasks, research the original eight technologies and place a core order. The dynamic variant continues through 16 more technologies and builds a nine-station workshop, storage and a wireless link without grants.
+- The integration tests compare the same 15 stations in 15, five and three machines. Each layout produces 150 plates in nine simulated seconds at 270 kW of active workshop load. Further tests cover actual industrial orders, startup peaks, single-channel sharing, interrupted multi-station refunds, automatic stock targets, a mixed power grid and inventory capacity limits.
 - The persistence comparison uses public-field JSON with nonserialized runtime caches excluded. Unity player verification separately exercises the actual JsonUtility/scene storage path.
 - The scale test builds single connected networks with 100, 1,000 and 5,000 devices. Timings exclude terrain, rendering, UI, serialization, initial construction and Unity's runtime overhead. They are regression indicators for the simulation only.

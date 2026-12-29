@@ -10,7 +10,7 @@ using FullPower;
 // Run from workspace root: dotnet run --project Tools/SimTests -c Release
 // No external packages. The serializer here deliberately persists public fields only,
 // excluding [NonSerialized] caches, like Unity. Also run the editor save round-trip.
-internal static class Program
+internal static partial class Program
 {
     static int checks;
     static void Check(bool condition, string why)
@@ -91,9 +91,18 @@ internal static class Program
             Check(Catalog.IsMachine(r.machine), "unknown processing machine");
             Check(r.count > 0 && r.seconds > 0 && r.cost.Count > 0 && r.cost.All(c => all.Contains(c.id) && c.count > 0), "bad recipe " + r.id);
         }
+        var stack = new HashSet<string>(); var finished = new HashSet<string>();
+        void Visit(string id)
+        {
+            if (finished.Contains(id)) return;
+            Check(Catalog.Tech(id) != null && stack.Add(id), "missing technology / cycle " + id);
+            foreach (string before in Catalog.Tech(id).requires) Visit(before);
+            stack.Remove(id); finished.Add(id);
+        }
         foreach (var t in Catalog.Techs)
         {
-            Check(all.Add(t.id) && all.Contains(t.icon) && t.requires.All(all.Contains), "missing technology / cycle");
+            Check(all.Add(t.id) && Catalog.Item(t.icon) != null, "duplicate technology or missing icon " + t.id);
+            Visit(t.id);
             Check(t.cost.All(c => all.Contains(c.id) && c.count > 0), "bad research cost");
         }
         foreach (var q in Catalog.Quests)
@@ -286,9 +295,12 @@ internal static class Program
     }
     // Entire standard campaign, using only public game actions from an untouched starting
     // inventory. The test substitutes mined tile IDs for scene picking, not item grants.
-    static void Campaign()
+    static void Campaign() => Campaign(false);
+    static void ModernCampaign() => Campaign(true);
+    static void Campaign(bool modern)
     {
         var f = New();
+        f.modern = modern;
         void Place(string id, int x, int z, string ore = "") => Ok(f.Place(id, x, 65, z, 0, ore));
         void WaitFor(string id, int count)
         {
@@ -349,8 +361,44 @@ internal static class Program
         Check(f.Count("core") == 1 && f.orderedCores == 1 && f.NextQuest() == null, "campaign finished");
         Check(f.claimed.Count == Catalog.Quests.Count, "all campaign rewards earned");
         OrderItems("motor", 3); Study("extraction"); OrderItems("processor", 2); Study("turbo");
-        Check(f.learned.Count == Catalog.Techs.Count, "all research complete");
-        Console.WriteLine($"Standard campaign, idle simulation time only: first auto miner {first / 10f:F1}s, all goals {f.ticks / 10f:F1}s.");
+        string[] standard = { "automation", "parallel", "channels", "metallurgy", "extraction", "storage", "turbo", "fusion" };
+        Check(f.learned.Count == standard.Length && standard.All(f.HasTech), "all standard campaign research complete");
+        Console.WriteLine($"{(modern ? "Dynamic" : "Original")} campaign, idle simulation time only: first auto miner {first / 10f:F1}s, all goals {f.ticks / 10f:F1}s.");
+        if (!modern) return;
+        // Enable all retrofit tiers without injecting anything into the inventory.
+        // The player's existing mine and batch chain pay for this expansion.
+        void Ensure(string id, int n)
+        {
+            if (f.Count(id) >= n) return;
+            var recipe = Catalog.Recipe(id);
+            if (recipe.machine == "furnace") { WaitFor(id, n); return; }
+            int count = n - f.Count(id), batches = (count + recipe.count - 1) / recipe.count;
+            foreach (var cost in recipe.cost) Ensure(cost.id, cost.count * batches);
+            if (id == "pattern") { Ok(f.Hand(id, batches)); return; }
+            var p = f.Preview(id, count);
+            if (p.unregistered.Count > f.Count("pattern")) Ensure("pattern", p.unregistered.Count);
+            OrderItems(id, count);
+        }
+        void Science(string tech)
+        {
+            foreach (var c in Catalog.Tech(tech).cost) Ensure(c.id, c.count);
+            Study(tech);
+        }
+        foreach (string tech in new[] { "powergrid", "wireless", "packs", "frame2", "frame3", "frame4",
+            "dispatch", "preheat", "industrial3", "industrial5", "volume3", "industrial7", "volume5", "industrial9", "volume7", "volume9" })
+            Science(tech);
+        foreach (string id in new[] { "coal_generator", "solar_panel", "energy_cell", "flux_sender", "flux_receiver", "coprocessor", "job_memory" })
+            Ensure(id, 1);
+        Ensure("assembler", 8); Ensure("rack_chip", 36); Ensure("frame_hardened", 9); Ensure("augment_speed", 9);
+        var host = f.At(1, 65, -1);
+        Ok(f.Upgrade(host, 9, 1)); Ok(f.InstallPart(host, "augment_speed"));
+        Place("coal_generator", 1, -3); Place("solar_panel", 0, -3); Place("energy_cell", 2, -3);
+        Place("job_memory", 3, -3); Place("coprocessor", 4, -3); Place("flux_sender", 5, -3);
+        Place("flux_receiver", 15, -3);
+        int original = f.Made("motor");
+        OrderItems("motor", 21);
+        Check(f.Made("motor") == original + 21 && host.Stations == 9 && f.At(15, 65, -3).online, "full campaign commissioning");
+        Console.WriteLine($"Volume production, all upgrade technology, 9-bay workshop and remote supply at {f.ticks / 10f:F1}s.");
     }
     static void Dispatch()
     {
@@ -428,11 +476,14 @@ internal static class Program
             "clear round while keeping credits");
         Ok(f.AcceptCommission(0)); Check(f.CurrentCommission.id == "c0-1", "next supply contract");
     }
-    static void Scale()
+    static void Scale() => Scale(false);
+    static void ModernScale() => Scale(true);
+    static void Scale(bool modern)
     {
         foreach (int n in new[] { 100, 1000, 5000 })
         {
             var f = New(true);
+            f.modern = modern;
             using (f.Batch())
                 for (int i = 0; i < n; ++i)
                     Ok(f.Place(i % 10 == 0 ? "generator" : "miner", i % 100, 65, i / 100, 0, "iron_ore"));
@@ -469,7 +520,7 @@ internal static class Program
             {
                 var a = AddDevice("assembler"); var s = AddDevice("furnace");
                 assemblers.Add(a); furnaces.Add(s); Ok(f.SetRecipe(s, ""));
-                foreach (var recipe in Catalog.Recipes)
+                foreach (var recipe in Catalog.Recipes.Where(r => r.machine == "assembler" || r.machine == "furnace"))
                     Ok(f.TogglePattern(recipe.machine == "assembler" ? a : s, recipe.id));
             }
         }
@@ -506,7 +557,9 @@ internal static class Program
         }
         Check(seen.Count == 16 && f.commissions.wins == 16 && f.commissions.round == 5, "entire dispatch rotation");
     }
-    static void Conservation()
+    static void Conservation() => Conservation(false);
+    static void ModernConservation() => Conservation(true);
+    static void Conservation(bool modern)
     {
         // Materials are measured in iron ore and half-copper-ore equivalents. Count public
         // storage, private order holdings and ingredients present in unfinished machines.
@@ -527,21 +580,31 @@ internal static class Program
             foreach (var s in f.stock) AddPart(s.id, s.count);
             foreach (var o in f.orders) foreach (var s in o.held) AddPart(s.id, s.count);
             foreach (var m in f.machines)
-                if (m.product != "") foreach (var s in Catalog.Recipe(m.product).cost) AddPart(s.id, s.count);
+                for (int i = 0; i < m.Stations; ++i)
+                    if (m.BayProduct(i) != "") foreach (var s in Catalog.Recipe(m.BayProduct(i)).cost) AddPart(s.id, s.count);
             return (iron, copper);
         }
         var f = Rig(); Stock(f, 100); f.learned.Add("parallel"); f.Add("cpu", 1);
+        if (modern)
+        {
+            f.modern = true;
+            f.learned.AddRange(new[] { "industrial3", "industrial5", "industrial7", "industrial9", "preheat" });
+            f.Add("furnace", 8); f.Add("assembler", 8); f.Add("rack_chip", 270);
+            Ok(f.Upgrade(f.At(1, 65, 0), 9, 0)); Ok(f.Upgrade(f.At(1, 67, 0), 9, 0));
+        }
         Ok(f.Place("cpu", -1, 64, 0, 0, ""));
         var expected = Weigh(f);
         var rng = new Random(91371);
         string[] ids = { "miner", "motor", "plate", "iron_ingot", "wire", "copper_ingot" };
         for (int i = 0; i < 160; ++i)
         {
-            var a = rng.Next(10);
+            var a = rng.Next(modern ? 13 : 10);
             if (a <= 4 && f.orders.Count < 8) f.Submit(ids[rng.Next(ids.Length)], rng.Next(1, 4));
             else if (a <= 6 && f.orders.Count > 0) Ok(f.Cancel(f.orders[rng.Next(f.orders.Count)].number));
             else if (a == 7) Ok(f.Toggle(f.At(-1, 64, 0)));
             else if (a == 8) Ok(f.Toggle(f.At(1, 66, 0)));
+            else if (a == 10 || a == 11) Ok(f.Upgrade(f.At(1, a == 10 ? 65 : 67, 0), Factory.Sizes[rng.Next(5)], 0));
+            else if (a == 12) Ok(f.SetPowerPriority(f.At(1, 65, 0), rng.Next(-1, 3)));
             else f = Load(Save(f));
             Run(f, rng.Next(1, 37));
             Check(expected == Weigh(f), "material lost on randomized interruption " + i);
@@ -565,7 +628,7 @@ internal static class Program
         f.learned.Add("extraction");
         Run(f,25);Check(f.DeepMade("iron_ore")==5,"drill upgrade applied once");
         f=Load(Save(f));Run(f,25*20);
-        Check(f.DeepMade("iron_ore")==65&&f.SurveyCount==10,"survey persistence");
+        Check(f.DeepMade("iron_ore")==65&&f.SurveyCount==offset&&offset>=10,"survey persistence");
         Ok(f.ClaimSurvey());Ok(f.ClaimSurvey());
         f=Load(Save(f));Ok(f.ClaimSurvey());Bad(f.ClaimSurvey());
         Check(f.Count("platinum_ingot")==12&&f.surveyTier==3,"survey prizes");
@@ -574,7 +637,10 @@ internal static class Program
     public static void Main()
     {
         var watch = Stopwatch.StartNew();
-        foreach (Action t in new Action[]{Catalogue, WorldAndPower, Workshop, Orders, Disconnects, SaveResume, Parallel, Creative, StockLimits, LostCpu, Campaign, Dispatch, Rotation, Conservation, DeepMines, Scale})
+        foreach (Action t in new Action[]{Catalogue, WorldAndPower, Workshop, Orders, Disconnects, SaveResume, Parallel, Creative, StockLimits, LostCpu, Campaign, Dispatch, Rotation, Conservation, DeepMines, Scale,
+            Retrofit, IndependentStations, WarmLine, Scheduling, StockRules, Wireless, PowerPriorities, FuelAndBatteries, Startup,
+            ModernCampaign, ModernConservation, ModernScale, EqualThroughput, RecursiveIndustry, ProviderChoice, DispatchBlackout,
+            LegacySave, RefundSafety, BusyGridFallback, EnergyStress, RadioPriorities})
         {
             t(); Console.WriteLine("PASS  " + t.Method.Name);
         }

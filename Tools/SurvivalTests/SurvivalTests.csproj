@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <UnityData Condition="'$(UnityData)' == ''">C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Data</UnityData>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../FullPower/Assets/Game/World/VoxelTerrain.cs" Link="Game/VoxelTerrain.cs" />
+    <Compile Include="../../FullPower/Assets/Game/Simulation/**/*.cs" Link="Simulation/%(Filename)%(Extension)" />
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(UnityData)\Managed\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
