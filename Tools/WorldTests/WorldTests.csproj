@@ -10,6 +10,15 @@
     <UnityData Condition="'$(UnityData)' == ''">C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Data</UnityData>
     <CoreDll>$(UnityData)\Managed\UnityEngine\UnityEngine.CoreModule.dll</CoreDll>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(GeologyAudit)' == 'true'">
+    <DefineConstants>$(DefineConstants);FULLPOWER_GEO_AUDIT</DefineConstants>
+    <StartupObject>FullPower.GeologyAudit</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CheckUI)' == 'true'">
+    <Compile Include="../../FullPower/Assets/Game/**/*.cs"
+             Exclude="../../FullPower/Assets/Game/Simulation/**/*.cs;../../FullPower/Assets/Game/World/VoxelTerrain.cs;../../FullPower/Assets/Game/World/VoxelRay.cs;../../FullPower/Assets/Game/World/WorldChecks.cs" />
+    <Reference Include="$(UnityData)\Managed\UnityEngine\UnityEngine.*Module.dll" Exclude="$(CoreDll)" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="../../FullPower/Assets/Game/World/VoxelTerrain.cs" Link="Game/VoxelTerrain.cs" />
     <Compile Include="../../FullPower/Assets/Game/World/VoxelRay.cs" Link="Game/VoxelRay.cs" />

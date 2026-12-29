@@ -4,6 +4,21 @@ using UnityEngine;
 
 namespace FullPower
 {
+    // The texture's first row is the bottom of the section. GUI rows run
+    // from the top. A single transform keeps pointer, labels and pins aligned.
+    internal readonly struct SurveyWindow
+    {
+        public const int Height=65;
+        public readonly int low;
+        public int high=>low+Height-1;
+        SurveyWindow(int bottom){low=Math.Max(0,Math.Min(256-Height,bottom));}
+        public static SurveyWindow Focus(int y)=>new SurveyWindow(((y+4+7-(Height-1))/8)*8);
+        public SurveyWindow Shift(int dy)=>new SurveyWindow(low+dy);
+        public bool Contains(int y)=>y>=low&&y<=high;
+        public int HeightAt(int rowFromTop)=>high-rowFromTop;
+        public int Row(int y)=>high-y;
+    }
+
     [Serializable] public sealed class BlockEdit
     {
         public int x,y,z;
@@ -319,7 +334,7 @@ namespace FullPower
             if(owner?.At(x,y+1,z) is Machine m&&m.id!="cable")return "这里支撑着上方设备";
             var id=Get(x,y,z);
             if(id=="air")return null;
-            if(mine!=null&&Untouched(x,y,z)&&!mine.Surveyed(x,y,z))
+            if(mine!=null&&Untouched(x,y,z)&&(!mine.Surveyed(x,y,z)||mine.UnchartedPocket(x,y,z)))
                 return "此深度尚未测绘，请先完成区域勘探";
             if(!allowOre&&IsOre(id))return "矿石受保护，请单独批准回收";
             if(IsOre(id)&&owner!=null)return owner.CanDig(id);

@@ -68,6 +68,16 @@ namespace FullPower
         public string GeologyAt(int x,int z)=>!ModernGeology?"旧世界":
             Math.Abs(x)<16&&Math.Abs(z)<16?"出生台地":BeltNames[Belt(x,z)];
 
+        // Altitude can still delay discovery, but a valley cannot bypass
+        // the research tier promised by the map.
+        internal static int MinimumScan(string ore)=>ore switch
+        {
+            "iron_ore" or "copper_ore" or "coal_ore"=>0,
+            "emerald_ore" or "diamond_ore" or "platinum_ore" or "osmium_ore" or "uranium_ore" or "tungsten_ore"=>2,
+            "iridium_ore"=>3,
+            _=>1
+        };
+
         static int BaseStock(string ore)
         {
             switch(ore)
@@ -105,33 +115,121 @@ namespace FullPower
             }
             IndexBody(body);
             mining.cards.Add(body);
-            RevisionMining++;
+            ChangeOre(body);
         }
         bool Covers(SurveyArea a,int x,int z,int radius,int depth)=>
             a.depth>=depth && Math.Abs(a.x-x)+radius<=a.radius && Math.Abs(a.z-z)+radius<=a.radius;
+        // A moving satellite continuously overlaps previous scans. Keep a
+        // sparse index of the persisted rectangles, not a per-voxel bitmap.
+        void IndexArea(SurveyArea area,bool add)
+        {
+            for(int ix=(area.x-area.radius)>>7;ix<=(area.x+area.radius)>>7;ix++)
+            for(int iz=(area.z-area.radius)>>7;iz<=(area.z+area.radius)>>7;iz++)
+            {
+                var key=(ix,iz);
+                if(!surveyIndex.TryGetValue(key,out var list))
+                {
+                    if(!add)continue;
+                    surveyIndex[key]=list=new List<SurveyArea>();
+                }
+                if(add)list.Add(area);
+                else
+                {
+                    list.Remove(area);
+                    if(list.Count==0)surveyIndex.Remove(key);
+                }
+            }
+        }
+        bool Covered(int x,int z,int r,int depth)
+        {
+            if(!surveyIndex.TryGetValue((x>>7,z>>7),out var local))return false;
+            for(int i=local.Count-1;i>=0;i--)if(Covers(local[i],x,z,r,depth))return true;
+            return false;
+        }
         public bool Surveyed(int x,int y,int z)
         {
             if(!ModernGeology||ground==null)return true;
             int depth=ground.Land(x,z)-y;
             if(depth<=3)return true;
-            foreach(var area in mining.mapped)if(Covers(area,x,z,0,depth))return true;
-            return false;
+            // Do not reveal a locked iridium vein by marking just its outline.
+            // Low terrain must not make the basal five levels surveyable early.
+            if(Covered(x,z,0,y<=5?255:depth))return true;
+            // Survey depth is measured at the top centre. A hillside may be
+            // higher over a shoulder. The card surveys that entire body only.
+            return OreAt(x,y,z)!=null;
+        }
+        // Both survey discovery and earthworks use the same deterministic
+        // district layout. Looking ahead must never issue a card or a reward.
+        struct District
+        {
+            public int x,z,upper,lower;
+            public string shallow,rich,surface;
+        }
+        District DistrictAt(int tx,int tz)
+        {
+            uint h=GeoHash(tx,tz,204);
+            var d=new District{x=tx*16-3+(int)(h%7),z=tz*16-3+(int)((h>>6)%7)};
+            int belt=Belt(d.x,d.z);
+            if(Math.Abs(tx)>1||Math.Abs(tz)>1)
+            {
+                d.shallow=ShallowBelts[belt][(h>>18)%5];
+                d.upper=d.shallow=="nickel_ore"||d.shallow=="lead_ore"||d.shallow=="gold_ore"?35+(int)(h%9):41+(int)(h%11);
+                if((h&3)==0)d.surface=belt==1?"copper_ore":belt==3?"coal_ore":"iron_ore";
+            }
+            // A complete sample district around the landing area prevents
+            // bad seeds from blocking any technology.
+            int slot=(tx+2)*5+tz+2;
+            d.rich=Math.Abs(tx)<=2&&Math.Abs(tz)<=2&&slot<Catalog.OreKinds.Length?
+                Catalog.OreKinds[slot]:LowerBelts[belt][(h>>11)%6];
+            d.lower=d.rich=="iridium_ore"?5:d.rich=="diamond_ore"?13+(int)(h%4):
+                d.rich=="platinum_ore"||d.rich=="uranium_ore"||d.rich=="tungsten_ore"?10+(int)(h%11):
+                18+(int)(h%13);
+            return d;
+        }
+        int OutcropTop(int x,int z)
+        {
+            int cap=ground.Land(x,z);
+            for(int dx=-3;dx<=3&&cap>=63;dx++)
+            for(int dz=-3;dz<=3;dz++)cap=Math.Min(cap,ground.Land(x+dx,z+dz));
+            return cap;
+        }
+        // A measured column can overlap a lens whose centre is still outside
+        // the measured rectangle/depth. Protect the whole potential pocket
+        // from bulk work without disclosing its material or exact silhouette.
+        internal bool UnchartedPocket(int x,int y,int z)
+        {
+            if(y>96||OreAt(x,y,z)!=null)return false;
+            bool Unknown(int px,int py,int pz)=>py>=y&&py-y<4&&Math.Abs(px-x)<=3&&Math.Abs(pz-z)<=3&&
+                !cardIndex.ContainsKey((px,py,pz));
+            if(Math.Abs(x)<=16&&Math.Abs(z)<=16)
+                foreach(var v in StarterSeams)if(Unknown(v.x,v.y,v.z))return true;
+            // Offset and radius are both at most three, so neighbouring
+            // districts cannot overlap this coordinate.
+            var d=DistrictAt((x+8)>>4,(z+8)>>4);
+            if(Math.Abs(d.x-x)>3||Math.Abs(d.z-z)>3)return false;
+            if(Unknown(d.x,d.lower,d.z)||d.shallow!=null&&Unknown(d.x,d.upper,d.z))return true;
+            if(d.surface==null||y<60)return false;
+            int cap=OutcropTop(d.x,d.z);
+            return cap>=63&&Unknown(d.x,cap,d.z);
         }
         public int ScanArea(int x,int z)
         {
             if(!ModernGeology||ground==null)return 0;
-            int depth=ScanDepth,r=ScanRadius;
-            foreach(var a in mining.mapped) if(Covers(a,x,z,r,depth))return 0;
+            int level=ScanLevel,depth=ScanDepth,r=ScanRadius;
+            if(Covered(x,z,r,depth))return 0;
             var rect=new SurveyArea{x=x,z=z,radius=r,depth=depth};
             for(int i=mining.mapped.Count-1;i>=0;i--)
             {
                 var a=mining.mapped[i];
-                if(Covers(rect,a.x,a.z,a.radius,a.depth))mining.mapped.RemoveAt(i);
+                if(!Covers(rect,a.x,a.z,a.radius,a.depth))continue;
+                IndexArea(a,false);mining.mapped.RemoveAt(i);
             }
             mining.mapped.Add(rect);
+            IndexArea(rect,true);
             int before=mining.cards.Count;
             void Probe((int x,int y,int z,string ore) v)
             {
+                if(level<MinimumScan(v.ore)||level==0&&v.y<63)return;
                 int margin=v.y==64&&Math.Abs(v.x)<=15&&Math.Abs(v.z)<=15?2:3;
                 if(Math.Abs(v.x-x)+margin>r||Math.Abs(v.z-z)+margin>r||cardIndex.ContainsKey((v.x,v.y,v.z)))return;
                 if(ground.Land(v.x,v.z)-v.y+3>depth)return;
@@ -141,35 +239,14 @@ namespace FullPower
             for(int tx=(x-r-3+8)>>4;tx<=(x+r+3+8)>>4;tx++)
             for(int tz=(z-r-3+8)>>4;tz<=(z+r+3+8)>>4;tz++)
             {
-                uint h=GeoHash(tx,tz,204);
-                int px=tx*16-3+(int)(h%7),pz=tz*16-3+(int)((h>>6)%7);
-                int belt=Belt(px,pz);
-                if(Math.Abs(tx)>1||Math.Abs(tz)>1)
+                var d=DistrictAt(tx,tz);
+                if(d.shallow!=null)Probe((d.x,d.upper,d.z,d.shallow));
+                if(d.surface!=null&&Math.Abs(d.x-x)+3<=r&&Math.Abs(d.z-z)+3<=r)
                 {
-                    string ore=ShallowBelts[belt][(h>>18)%5];
-                    int py=ore=="nickel_ore"||ore=="lead_ore"||ore=="gold_ore"?35+(int)(h%9):41+(int)(h%11);
-                    Probe((px,py,pz,ore));
-                    // Shallow outcrops recur beyond the landing platform so a
-                    // premade station kit can operate away from the starter area.
-                    // Keep every lens beneath the minimum surrounding ground.
-                    if((h&3)==0&&Math.Abs(px-x)+3<=r&&Math.Abs(pz-z)+3<=r)
-                    {
-                        int cap=ground.Land(px,pz);
-                        for(int dx=-3;dx<=3&&cap>=63;dx++)
-                        for(int dz=-3;dz<=3;dz++)cap=Math.Min(cap,ground.Land(px+dx,pz+dz));
-                        if(cap>=63)Probe((px,cap,pz,belt==1?"copper_ore":belt==3?"coal_ore":"iron_ore"));
-                    }
+                    int cap=OutcropTop(d.x,d.z);
+                    if(cap>=63)Probe((d.x,cap,d.z,d.surface));
                 }
-                // A complete sample district around the landing area prevents
-                // bad seeds from blocking any technology. Rare deposits are
-                // still depth-gated, and their exact positions vary by seed.
-                int slot=(tx+2)*5+tz+2;
-                string rich=Math.Abs(tx)<=2&&Math.Abs(tz)<=2&&slot<Catalog.OreKinds.Length?
-                    Catalog.OreKinds[slot]:LowerBelts[belt][(h>>11)%6];
-                int y=rich=="iridium_ore"?5:rich=="diamond_ore"?13+(int)(h%4):
-                    rich=="platinum_ore"||rich=="uranium_ore"||rich=="tungsten_ore"?10+(int)(h%11):
-                    18+(int)(h%13);
-                Probe((px,y,pz,rich));
+                Probe((d.x,d.lower,d.z,d.rich));
             }
             return mining.cards.Count-before;
         }
@@ -185,7 +262,8 @@ namespace FullPower
         public int StockedOre(string ore)
         {
             int n=Count(ore);
-            foreach(var b in mining.cards)
+            if(!ModernGeology)return n;
+            foreach(var b in activeDeposits)
             {
                 if(b.ore!=ore||b.drills==0||b.standby)continue;
                 foreach(var m in b.rigs)
@@ -261,7 +339,7 @@ namespace FullPower
                 bool assigned=false,liveDrill=false;
                 float rate=0;
                 OreBody spare=null,chosen=null;
-                foreach(var b in mining.cards)
+                foreach(var b in activeDeposits)
                 {
                     if(b.ore!=r.ore||b.drills==0)continue;
                     if(b.standby)
@@ -301,8 +379,8 @@ namespace FullPower
                 if(ScanLevel>=2&&alert>=2&&!r.paused&&(r.preferred||r.autoSwitch))
                 {
                     chosen??=r.autoSwitch?spare:null;
-                    if(chosen==null&&r.autoSwitch&&r.autoBuild&&r.kits>0&&ScanLevel>=3)
-                        foreach(var b in mining.cards)if(b.ore==r.ore&&TryBuildReserve(r,b)){chosen=b;break;}
+                    if(chosen==null&&r.autoSwitch&&r.autoBuild&&r.kits>0&&ScanLevel>=3&&oreByKind.TryGetValue(r.ore,out var sites))
+                        foreach(var b in sites)if(TryBuildReserve(r,b)){chosen=b;break;}
                     if(chosen!=null)
                     {
                         chosen.standby=false;

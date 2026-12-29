@@ -37,7 +37,7 @@ namespace FullPower
         float simClock;
         Vector3Int lastPreview;
         string lastId;
-        int lastAngle,lastRevision,revisionMining;
+        int lastAngle,lastRevision;
         bool lastValid;
 
         public WorldView(Camera camera,int seed,List<BlockEdit> edits,Factory factory)
@@ -60,11 +60,38 @@ namespace FullPower
             camera.allowHDR=false;
             camera.allowMSAA=false;
             camera.useOcclusionCulling=false;
+            factory.OreChanged+=RefreshSeam;
+        }
+
+        void RefreshSeam(OreBody b)
+        {
+            if(b==null)
+            {
+                foreach(var page in chunks.Keys)stale.Add(page);
+                sectionDirty=true;
+                return;
+            }
+            // Ore/stone swaps leave neighbouring faces and occlusion intact.
+            // Remote satellite passes need not rebuild local terrain.
+            if(side)
+            {
+                if(b.x+b.rx>=sectionX&&b.x-b.rx<=sectionEnd&&b.z+b.rz>=slice&&b.z-b.rz<slice+SectionDepth&&
+                    b.y>=sectionY&&b.y-b.depth<sectionTop)sectionDirty=true;
+                return;
+            }
+            if(b.y-b.depth>=ceiling)return;
+            for(int x=(b.x-b.rx)>>4;x<=(b.x+b.rx)>>4;x++)
+            for(int z=(b.z-b.rz)>>4;z<=(b.z+b.rz)>>4;z++)
+            {
+                var key=new Vector2Int(x,z);
+                if(chunks.ContainsKey(key))stale.Add(key);
+            }
         }
 
         public string Get(int x,int y,int z)=>terrain.Get(x,y,z);
         public string CanExcavate(int x,int y,int z,bool allowOre)=>terrain.CanExcavate(x,y,z,allowOre);
-        public bool Rich(int x,int y,int z)=>y>=1&&y<=32&&VoxelTerrain.IsOre(Get(x,y,z))&&terrain.Untouched(x,y,z);
+        public bool Rich(int x,int y,int z)=>y>=1&&y<=32&&VoxelTerrain.IsOre(Get(x,y,z))&&terrain.Untouched(x,y,z)
+            &&(!factory.ModernGeology||factory.OreAt(x,y,z)?.Rich==true);
         public int Top(int x,int z,int ceiling)=>terrain.Top(x,z,ceiling);
         public void Set(int x,int y,int z,string id)
         {
@@ -84,11 +111,6 @@ namespace FullPower
             bool modeChange=side!=this.side;
             int hardCeiling=Math.Max(highestEdit,96);
             bool refresh=modeChange || oldScan!=OreScan || Math.Min(this.ceiling,hardCeiling)!=Math.Min(ceiling,hardCeiling);
-            if(revisionMining!=factory.RevisionMining)
-            {
-                revisionMining=factory.RevisionMining;
-                sectionDirty=refresh=true;
-            }
             if(this.ceiling!=ceiling||modeChange||slice!=sliceZ||oldScan!=OreScan)sectionDirty=true;
             oldScan=OreScan;
             this.side=side;this.ceiling=ceiling;this.slice=sliceZ;
@@ -274,6 +296,7 @@ namespace FullPower
         {
             if(disposed)return;
             disposed=true;
+            factory.OreChanged-=RefreshSeam;
             if(factory.ground==terrain)factory.BindMining(null);
             ReleaseAll();
             while(idle.Count>0)idle.Pop().Dispose();

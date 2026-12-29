@@ -14,20 +14,24 @@ namespace FullPower
         OreBody currentCard;
         string cardKind="",lowEntry="",highEntry="";
         readonly List<OreBody> visibleCards=new List<OreBody>();
+        readonly List<OreBody> localCards=new List<OreBody>();
+        readonly Dictionary<string,OreBody> nearestOnMap=new Dictionary<string,OreBody>();
+        int nearX,nearZ,nearRev,nearUid,nearCount;
         readonly List<Rect> mineTagBounds=new List<Rect>(32);
         static readonly string[] ScanNames={"露头调查","短程探矿","深井测绘","精密探地","卫星勘探"};
 
         void MiningFrame()
         {
-            if(F==null||!F.ModernGeology)return;
             if(lastMiningWorld!=F)
             {
                 lastMiningWorld=F;
-                lastScanLevel=-1;wasScanning=false;
-                currentCard=null;visibleCards.Clear();
+                lastScanLevel=-1;wasScanning=false;showCards=false;surveyOpen=false;lastMiningRevision=-1;
+                currentCard=null;visibleCards.Clear();localCards.Clear();
+                nearestOnMap.Clear();
                 cardKind="";cardFilter=mapOrePage=surveyOrePage=cardPage=0;
                 showStrataOnMap=false;
             }
+            if(F==null||!F.ModernGeology)return;
             int level=F.ScanLevel;
             bool on=scan||level>=4;
             int x=Mathf.FloorToInt(game.x),z=Mathf.FloorToInt(game.z);
@@ -45,6 +49,7 @@ namespace FullPower
             {
                 lastMiningRevision=F.RevisionMining;
                 mapTextureDirty=strataDirty=true;
+                if(page=="map"&&showCards)RefreshCards();
             }
             if(!string.IsNullOrEmpty(F.MineNotice))
             {
@@ -57,7 +62,10 @@ namespace FullPower
         {
             if(Event.current.type!=EventType.Repaint)return;
             mineTagBounds.Clear();
-            foreach(var b in F.mining.cards)
+            int margin=Mathf.CeilToInt(game.zoom*3);
+            int x=Mathf.FloorToInt(game.x),z=Mathf.FloorToInt(game.z);
+            F.LocalDeposits(x-margin,x+margin,z-margin,z+margin,localCards);
+            foreach(var b in localCards)
             {
                 if(b.left==0||game.ceiling<b.y-b.depth+1||Math.Abs(b.x-game.x)>game.zoom*3||
                     Math.Abs(b.z-game.z)>game.zoom*3)continue;
@@ -84,7 +92,18 @@ namespace FullPower
             if(!F.ModernGeology)return;
             int x=Mathf.FloorToInt(game.x),z=Mathf.FloorToInt(game.z);
             if(F.ScanLevel>=4){x=selectedX;z=selectedZ;}
-            if(F.ScanArea(x,z)>0)mapTextureDirty=strataDirty=true;
+            if(F.ScanArea(x,z)>0)
+            {
+                mapTextureDirty=true;
+                if(lastMiningWorld==F&&!showCards)lastMiningRevision=F.RevisionMining;
+            }
+            strataDirty=true;
+        }
+        void SelectMapPoint(int x,int z,bool recenter=true)
+        {
+            selectedX=x;selectedZ=z;
+            if(recenter){mapX=x;mapZ=z;mapTextureDirty=true;}
+            if(F.ModernGeology&&F.ScanLevel>=4)ProbeMap();
         }
         void MapCoverage()
         {
@@ -103,12 +122,14 @@ namespace FullPower
         }
         string MineralHint(string id)
         {
+            int required=Factory.MinimumScan(id);
+            if(F.ScanLevel<required)return ScanNames[required];
             if(id=="iron_ore"||id=="copper_ore"||id=="coal_ore")return "寻找露头";
-            if(id=="iridium_ore")return F.ScanLevel<3?"精密探地":"铜金热液带";
+            if(id=="iridium_ore")return "铜金热液带";
             if(id=="platinum_ore"||id=="uranium_ore"||id=="osmium_ore"||id=="tungsten_ore")
-                return F.ScanLevel<2?"深井测绘":"镍铂岩浆带";
-            if(id=="diamond_ore"||id=="emerald_ore")return F.ScanLevel<2?"深井测绘":"晶体变质带";
-            return F.ScanLevel==0?"短程探矿":"尚无记录";
+                return "镍铂岩浆带";
+            if(id=="diamond_ore"||id=="emerald_ore")return "晶体变质带";
+            return "尚无记录";
         }
         static long DistanceSq(OreBody b,int x,int z)
         {
@@ -117,16 +138,24 @@ namespace FullPower
         }
         OreBody Nearest(string kind,bool preferDeep=false)
         {
+            if(nearX!=selectedX||nearZ!=selectedZ||nearRev!=F.RevisionMining||nearUid!=F.nextUid||nearCount!=F.machines.Count)
+            {
+                nearX=selectedX;nearZ=selectedZ;nearRev=F.RevisionMining;
+                nearUid=F.nextUid;nearCount=F.machines.Count;
+                nearestOnMap.Clear();
+            }
+            if(!preferDeep&&nearestOnMap.TryGetValue(kind,out var cached))return cached;
             OreBody best=null;
             long min=long.MaxValue;
-            foreach(var b in F.mining.cards)
+            foreach(var b in F.Deposits(kind))
             {
-                if((kind!=""&&b.ore!=kind)||b.left<=0)continue;
+                if(b.left<=0)continue;
                 long d=DistanceSq(b,selectedX,selectedZ);
                 if(preferDeep&&!b.Rich)d+=100000000000L;
                 if(b.drills==b.slots)d+=10000000000L;
                 if(d<min){best=b;min=d;}
             }
+            if(!preferDeep)nearestOnMap[kind]=best;
             return best;
         }
         void SelectMineCard(OreBody b)
@@ -146,9 +175,8 @@ namespace FullPower
         void RefreshCards()
         {
             visibleCards.Clear();
-            foreach(var b in F.mining.cards)
+            foreach(var b in F.Deposits(cardKind))
             {
-                if(cardKind!=""&&b.ore!=cardKind)continue;
                 if(cardFilter==1&&b.drills==0||cardFilter==2&&(b.drills==0||b.left>b.capacity/10)
                     ||cardFilter==3&&(b.left==0||b.slots<=b.drills))continue;
                 visibleCards.Add(b);
@@ -162,13 +190,23 @@ namespace FullPower
         {
             if(b.left==0)return "已枯竭";
             if(F.ScanLevel>=3||b.drills>0)return b.left.ToString("N0");
-            int low=b.left/500*500;
-            return low+"–"+(low+499);
+            int interval=F.ScanLevel>=2?50:100;
+            int low=(b.left-1)/interval*interval;
+            return (low+1)+"–"+(low+interval);
         }
         string CardStatus(OreBody b)
         {
             if(b.left==0)return "枯竭";
-            if(b.drills==0)return "待开发";
+            if(b.drills==0)
+            {
+                if(!F.ground.Untouched(b.x,b.y,b.z))
+                {
+                    var state=F.LocatePad(b,out _,out _,out _);
+                    if(state==DrillAccess.Refill)return "待回填";
+                    if(state==DrillAccess.Blocked)return "受阻";
+                }
+                return "待开发";
+            }
             if(b.standby)return F.IsPreferred(F.Dispatch(b.ore),b)?"预选站":"备用";
             if(F.OreRate(b)>0)return "开采中";
             return "待机";
@@ -196,8 +234,8 @@ namespace FullPower
                 if(Hover(r))Tip(body==null?"尚无记录。研究更深的探测技术或前往其他地质带。绿色边界为当前测绘范围。":CardLocation(body)+"   /   查看该矿种的全部矿区");
                 if(Hit(r,body!=null))
                 {
-                    selectedX=mapX=body.x;selectedZ=mapZ=body.z;
-                    mapTextureDirty=true;OpenMineCards(body,id);return;
+                    SelectMapPoint(body.x,body.z);
+                    OpenMineCards(body,id);return;
                 }
             }
             int pages=(kinds.Length+7)/8;
@@ -213,11 +251,7 @@ namespace FullPower
             if(Btn(new Rect(314,62,124,36),"地表地图"))
             {
                 showCards=false;
-                if(currentCard!=null)
-                {
-                    mapX=selectedX=currentCard.x;mapZ=selectedZ=currentCard.z;
-                    mapTextureDirty=true;
-                }
+                if(currentCard!=null)SelectMapPoint(currentCard.x,currentCard.z);
                 return;
             }
             if(Btn(new Rect(446,62,124,36),"地质剖面"))
@@ -263,7 +297,7 @@ namespace FullPower
             Text(new Rect(260,673,112,34),(cardPage+1)+"  /  "+total,15,Muted,Mid);
             if(Btn(new Rect(377,673,104,34),"下一页",false,cardPage<total-1))cardPage++;
             if(Btn(new Rect(497,673,249,34),"只看选中的矿种",false,currentCard!=null)){cardKind=currentCard.ore;RefreshCards();}
-            Text(new Rect(151,712,608,36),"起钻范围为下方 3×3 格、深 3 层。开始采矿后自动跟踪整条矿脉。",14,Muted);
+            Text(new Rect(151,712,608,36),"起钻范围为下方 3×3 格、深 3 层。挖空后可在标记处回填石头或地板，继续采余矿。",14,Muted);
             if(currentCard!=null)MineInspector(currentCard);
         }
         void MineInspector(OreBody b)
@@ -295,7 +329,13 @@ namespace FullPower
             if(Btn(new Rect(1177,273,97,26),"改装矿机",false,b.drills>0,14)){OpenUpgrade(b.rigs[0]);return;}
             if(Btn(new Rect(774,315,158,37),"前往地表")){Jump(b.x,b.z);Surface();return;}
             if(Btn(new Rect(941,315,162,37),"查看剖面",false,b.left>0)){SelectSection(b);showCards=false;surveyOpen=true;return;}
-            if(Btn(new Rect(1112,315,176,37),"定位钻位",true,b.left>0)){SelectSection(b);VisitSample();return;}
+            var access=F.LocatePad(b,out int ax,out int ay,out int az);
+            string padLabel=access==DrillAccess.Full?"钻位已满":access==DrillAccess.Blocked?"钻位受阻":
+                access==DrillAccess.Exhausted?"矿区已枯竭":access==DrillAccess.Refill?"定位回填点":"定位钻位";
+            bool usable=access==DrillAccess.Ready||access==DrillAccess.Clear||access==DrillAccess.Refill;
+            string padHint=!usable?"查看剖面检查现有设备或选择其他矿区。":
+                $"X {ax}   Y {ay}   Z {az}    /    "+(access==DrillAccess.Refill?"回填石头或地板，矿石不能恢复储量。":"在此格上方放置采矿机。");
+            if(Btn(new Rect(1112,315,176,37),padLabel,true,usable,15,padHint)){SelectSection(b);VisitSample();return;}
             Text(new Rect(774,368,280,30),Catalog.Name(b.ore)+"    库存控制    "+Brief(F.MiningLevel(r)),16,Ink,Left,true);
             if(Btn(new Rect(1056,364,231,33),r.includeRefined?"原矿 + 冶炼品折算":"仅按原矿计数",r.includeRefined,true,14,
                 "电炉自动冶炼时，开启折算可防止过度开采。按冶炼配方折算本世界主仓内的成品，预留材料和子网库存不计入。")){

@@ -83,8 +83,7 @@ namespace FullPower {
             if(e.type==EventType.MouseUp&&dragMap){
                 dragMap=false;
                 if(Hover(Atlas)&&Vector2.Distance(e.mousePosition,mapGrab)<5){
-                    selectedX=x;selectedZ=z;
-                    if(F.ModernGeology&&F.ScanLevel>=4)ProbeMap();
+                    SelectMapPoint(x,z,false);
                 }
                 e.Use();
             }
@@ -92,8 +91,9 @@ namespace FullPower {
             GUI.DrawTexture(Atlas,mapTex,ScaleMode.StretchToFill);Border(Atlas,Edge);
             if(F.ModernGeology)MapCoverage();
             if(F.ModernGeology&&showStrataOnMap){
-                foreach(var b in F.mining.cards){
-                    if(b.left==0||b.y>=64)continue;
+                F.LocalDeposits(mapX-mapHalf,mapX+mapHalf,mapZ-Depth,mapZ+Depth,localCards);
+                foreach(var b in localCards){
+                    if(b.left==0||b.y>=F.ground.Land(b.x,b.z))continue;
                     Mark(b.x,b.z,WorldSurface.OreTint(b.ore),10);
                     if(Vector2.Distance(OnMap(b.x,b.z),e.mousePosition)<8&&Hover(Atlas))
                         Tip(Catalog.Name(b.ore)+"    "+CardLocation(b)+"   ·   "+ReserveText(b)+" 份");
@@ -133,7 +133,7 @@ namespace FullPower {
                     var m=game.marks[i];
                     int y=222+50*(i-markScroll);
                     if(Btn(new Rect(947,y,279,43),m.name+"   ("+m.x+", "+m.z+")",false,true,15)){
-                        selectedX=mapX=m.x;selectedZ=mapZ=m.z;mapTextureDirty=true;
+                        SelectMapPoint(m.x,m.z);
                     }
                     if(Btn(new Rect(1234,y,54,43),"删")){
                         Ask("删除标记","确定移除「"+m.name+"」吗？",()=>{game.marks.Remove(m);markScroll=0;});
@@ -149,7 +149,7 @@ namespace FullPower {
                 markName="";markerTab=true;markScroll=0;
             }
             if(Btn(new Rect(948,653,341,45),"前往选中位置",true))Jump(selectedX,selectedZ);
-            if(Btn(new Rect(948,708,341,34),"地图回到起点")){mapX=mapZ=selectedX=selectedZ=0;mapTextureDirty=true;}
+            if(Btn(new Rect(948,708,341,34),"地图回到起点"))SelectMapPoint(0,0);
         }
     }
 }
