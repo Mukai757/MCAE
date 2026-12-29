@@ -9,6 +9,7 @@
     <UnityData Condition="'$(UnityData)' == ''">C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Data</UnityData>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../FullPower/Assets/Game/CablePath.cs" Link="Game/CablePath.cs" />
     <Compile Include="../../FullPower/Assets/Game/World/VoxelTerrain.cs" Link="Game/VoxelTerrain.cs" />
     <Compile Include="../../FullPower/Assets/Game/Simulation/**/*.cs" Link="Simulation/%(Filename)%(Extension)" />
     <Reference Include="UnityEngine.CoreModule">

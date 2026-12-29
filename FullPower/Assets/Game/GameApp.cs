@@ -80,6 +80,17 @@ namespace FullPower {
             opt.angle=Mathf.Clamp(opt.angle,35,90);
             opt.keys??=new List<string>();
             for(int i=0;i<Defaults.Length;i++)keys[i]=i<opt.keys.Count&&Enum.TryParse(opt.keys[i],out Keys key)?key:Defaults[i];
+            // Older versions allowed these three new fixed shortcuts to be
+            // assigned. Never take another action's custom binding to repair one.
+            for(int i=0;i<keys.Length;i++){
+                if(keys[i]!=Keys.Z&&keys[i]!=Keys.J&&keys[i]!=Keys.I)continue;
+                Keys replacement=Defaults[i];
+                if(Array.IndexOf(keys,replacement)>=0)
+                    foreach(var fallback in Defaults)
+                        if(Array.IndexOf(keys,fallback)<0){replacement=fallback;break;}
+                keys[i]=replacement;
+                opt.keys[i]=replacement.ToString();
+            }
         }
         void Preferences(){
             try{disk.WriteOptions(opt);}catch(Exception e){Debug.LogWarning(e.Message);Toast("设置写入失败",true);}
@@ -355,6 +366,7 @@ namespace FullPower {
                 float y=page!=""?754:screen=="play"?618:741;
                 float w=Mathf.Clamp(Style(16).CalcSize(new GUIContent(message)).x+48,208,1080);
                 var rr=new Rect(720-w/2,y,w,40);
+                if(Free)GuardHud(rr);
                 Box(rr,A(Bg,.96f));Border(rr,warning?Red:Accent);
                 Text(rr,message,16,warning?Red:Ink,Mid);
             }

@@ -6,7 +6,7 @@ using System.Text.Json.Serialization.Metadata;
 using FullPower;
 
 // Outside the Unity editor: dotnet run --project Tools/SurvivalTests -c Release
-class Program
+partial class Program
 {
     static int checks;
     static int worldSeed;
@@ -204,8 +204,10 @@ class Program
     static void Main()
     {
         Patterns();
+        Recovery();
+        CableRouting();
         for (int i = 0; i < 32; ++i) Opening(unchecked(i * 631271029));
-        Console.WriteLine("PASS — 32 seeded starts, " + Catalog.Patterns.Count + " patterns, " + checks +
-            " checks, six hand-mined iron per start; no stock injection during progression.");
+        Console.WriteLine("PASS — 32 six-iron seeded starts, mistake recovery, stock limits, cable paths, " +
+            Catalog.Patterns.Count + " patterns, " + checks + " checks. No stock injection during progression.");
     }
 }

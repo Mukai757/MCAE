@@ -16,21 +16,29 @@ namespace FullPower
         readonly List<ItemDef> palette = new List<ItemDef>();
         readonly string[] board = new string[9];
         readonly string[] previewCells = new string[9];
-        string bookQuery = "", paletteQuery = "", brush, requestedPattern;
+        string bookQuery = "", paletteQuery = "", brush;
         bool showGrid, bookRequest, revealPattern, justCleared, requestIndustrial;
-        HandPattern selectedPattern;
+        HandPattern selectedPattern, requestedPattern;
+        // Keep deliberate recipe choices separately for pocket, bench and
+        // kiln. Boards are previews only and can be safely rebuilt on entry.
+        readonly HandPattern[] remembered = new HandPattern[4];
+        HandPattern batchConfirm;
+        int batchButton, batchCount;
+        float batchUntil;
         int bookTab, bookFilter;
         Machine openStation;
 
-        public void OpenBench(Machine station, string id = null)
+        public void OpenBench(Machine station, string id = null, bool preferStarter = true)
         {
             bookRequest = true;
-            requestedPattern = id;
+            requestedPattern = Catalog.Pattern(id, preferStarter);
             Go("craft", station);
         }
 
-        void SelectPattern(HandPattern p)
+        void SelectPattern(HandPattern p, bool remember = false)
         {
+            if (remember) remembered[F.GridSize(openStation)] = p;
+            batchConfirm = null;
             selectedPattern = p;
             justCleared = false;
             Array.Clear(board, 0, board.Length);
@@ -38,9 +46,16 @@ namespace FullPower
             costsScroll.Reset();
         }
 
+        static string Partner(string id) => id == "generator" ? "miner" : id == "miner" ? "generator" : null;
+
         string NextHandItem()
         {
-            if (F.ShowIntro) return IntroProducts[F.IntroStep];
+            if (F.ShowIntro)
+            {
+                if (F.Made("miner") > 0 && F.Made("generator") == 0) return "generator";
+                if (F.Made("generator") > 0 && F.Made("miner") == 0) return "miner";
+                return IntroProducts[F.IntroStep];
+            }
             if (!F.NeedsBench) return null;
             if (F.Count("plate") == 0 && F.Count("motor") == 0) return "plate";
             if (F.Count("wire") < 2 && F.Count("motor") == 0) return "wire";
@@ -58,16 +73,17 @@ namespace FullPower
                 if (showGrid)
                 {
                     bool kiln = station?.id == "kiln";
-                    string id = requestedPattern;
-                    if (id == null && kiln) id = "iron_ingot";
-                    if (id == null) id = NextHandItem();
-                    if (id == null) id = station == null ? "plank" : "plate";
-                    if (station?.id == "workbench" && Catalog.Pattern(id)?.kiln == true && !bookRequest) id = "plate";
-                    var p = Catalog.Pattern(id);
-                    SelectPattern(p ?? Catalog.Pattern("plank"));
+                    var p = requestedPattern ?? remembered[F.GridSize(station)];
+                    if (p == null)
+                    {
+                        string id = kiln ? "iron_ingot" : NextHandItem() ?? (station == null ? "plank" : "plate");
+                        p = Catalog.Pattern(id);
+                        if (station?.id == "workbench" && p?.kiln == true) p = Catalog.Pattern("plate");
+                    }
+                    SelectPattern(p ?? Catalog.Pattern("plank"), requestedPattern != null);
                     bookQuery = paletteQuery = "";
                     bookTab = 0;
-                    bookFilter = kiln ? 4 : 0;
+                    bookFilter = kiln && selectedPattern.kiln ? 4 : 0;
                     revealPattern = true;
                     bookScroll.Reset(); paletteScroll.Reset();
                 }
@@ -168,7 +184,7 @@ namespace FullPower
                 string tag = done ? "已掌握" : n > 0 ? "可做 " + n + " 批" : !F.Unlocked(p.id) ? "待研究" :
                     F.CheckPattern(p, station) != null ? StationName(p) : "缺料";
                 if (ListItem(r, p == selectedPattern, p.id, Name(p.id), line, tag, n > 0 ? Accent : Muted, Catalog.Item(p.id).desc))
-                    SelectPattern(p);
+                    SelectPattern(p, true);
             }
             bookScroll.End();
         }
@@ -220,7 +236,7 @@ namespace FullPower
             Text(new Rect(DX + 53, Top + 15, 302, 42), where, 21, Ink, TextAnchor.MiddleLeft, true);
             if (station != null && Btn(new Rect(DX + DW - 260, Top + 18, 120, 35), "返回背包", false, true, 15)) OpenBench(null);
             if (!kiln && station != null && Btn(new Rect(DX + DW - 128, Top + 18, 128, 35), "定位工作台", false, true, 15)) app.Focus(station);
-            if (station == null) StationLink("workbench", selectedPattern?.kiln == true ? null : selectedPattern?.id, DX + DW - 176, Top + 18, 176, 35);
+            if (station == null) StationLink("workbench", selectedPattern?.kiln == true ? null : selectedPattern?.id, DX + DW - 176, Top + 18, 176, 35, selectedPattern?.starter == true);
             if (kiln) StationLink("workbench", null, DX + DW - 130, Top + 18, 130, 35);
             Divider(DX, Top + 69, DW);
 
@@ -256,23 +272,30 @@ namespace FullPower
                 "按选中配方放入材料标记，确认制作时才消耗库存。"))
             {
                 selectedPattern.Fill(board, size);
+                batchConfirm = null;
                 justCleared = false;
             }
             if (Btn(new Rect(DX + 152, y, 100, 36), "清空", false, any || ghost, 15))
             {
                 Array.Clear(board, 0, board.Length);
+                batchConfirm = null;
                 justCleared = true;
             }
             if (p != null)
             {
                 if (Btn(new Rect(DX + 260, y, 135, 36), "查看用途", false, true, 15)) ShowItem(p.id);
-                if (Catalog.IsMachine(p.id) && (F.Count(p.id) > 0 || F.creative) &&
-                    Btn(new Rect(DX + DW - 190, y, 190, 36), "放置" + Name(p.id), true, true, 15)) app.Select(p.id);
+                // Recommending the other machine must leave the first one's
+                // placement button available until the player has used it.
+                string place = p.id;
+                if (F.ShowIntro && F.Count(place) == 0) place = Partner(p.id) ?? p.id;
+                if (Catalog.IsMachine(place) && (F.Count(place) > 0 || F.creative) &&
+                    Btn(new Rect(DX + DW - 190, y, 190, 36), "放置" + Name(place), true, true, 15)) app.Select(place);
             }
 
             int max = allowed ? F.GridMax(p, station) : 0;
             string info = p == null ? "先选择材料，再点格子摆放。右键可清除单格。" :
-                reason ?? (max == 0 ? kiln ? "缺少矿石或燃料。可用煤矿石、煤炭或木板生火。" : "库存不足，请先备齐上方所需材料。" :
+                reason ?? (F.Count(p.id) > int.MaxValue - p.count ? "成品库存已满，请先使用部分" + Name(p.id) + "。" :
+                max == 0 ? kiln ? "缺少矿石或燃料。可用煤矿石、煤炭或木板生火。" : "库存不足，请先备齐上方所需材料。" :
                 ghost || match == null ? "点「一键填充」套用摆法，或在左侧选择材料手动摆放。" :
                 "材料足够，可做 " + max + " 批。制作时按实际批数从共享库存扣除。");
             Text(new Rect(DX, Top + 363, DW, 34), info, 16, allowed && max > 0 || p == null ? Ink : Gold);
@@ -299,7 +322,7 @@ namespace FullPower
             }
             else if (p != null && (p.kiln && !kiln || !p.kiln && (kiln || !p.pocket && size < 3)))
             {
-                StationLink(p.kiln ? "kiln" : "workbench", p.id, DX, Bottom - 64, 214, 42);
+                StationLink(p.kiln ? "kiln" : "workbench", p.id, DX, Bottom - 64, 214, 42, p.starter);
                 Text(new Rect(DX + 228, Bottom - 64, DW - 228, 42), "进入对应的工作站后才可填充并制作。", 15, Muted);
             }
             else
@@ -309,26 +332,43 @@ namespace FullPower
                 // three-log route. The other common first batch is six ingots.
                 int batch = F.ShowIntro && p?.id == "stick" ? 2 :
                     F.ShowIntro && p?.id == "iron_ingot" && F.IntroStep == 7 ? 6 : 3;
+                string partner = F.ShowIntro ? Partner(match?.id) : null;
+                bool needPartner = partner != null && F.Made(partner) == 0;
                 for (int i = 0; i < 3; i++)
                 {
                     int n = i == 0 ? 1 : i == 1 ? batch : max;
                     bool ok = match != null && n > 0 && n <= max;
                     string action = kiln ? "烧炼" : "制作";
                     string label = i == 2 ? "最大数量   × " + max : action + " " + n + " 批";
+                    bool confirm = ok && needPartner && n > 1;
+                    bool confirmed = confirm && batchConfirm == match && batchButton == i && batchCount == n && Time.unscaledTime < batchUntil;
+                    if (confirmed) label = "再次点击制作 " + n + " 台";
                     if (Btn(new Rect(DX + i * (width + 9), Bottom - 64, width, 42), label, i == 0, ok, 16,
                         ok ? Name(match.id) + " × " + n * match.count : info))
                     {
+                        if (confirm && !confirmed)
+                        {
+                            batchConfirm = match;
+                            batchButton = i; batchCount = n; batchUntil = Time.unscaledTime + 5;
+                            app.Toast("第一条采矿线只需各 1 台。请为" + Name(partner) + "预留材料，确认批量制作请再点一次。");
+                            continue;
+                        }
+                        batchConfirm = null;
                         string before = NextHandItem();
                         if (Feedback(F.CraftGrid(board, station, n, match), "已" + action + "   " + Name(match.id) + " × " + n * match.count))
                         {
                             selectedPattern = match;
                             string after = NextHandItem();
-                            if (after != null && before != after && before == match.id && !Catalog.IsMachine(match.id))
+                            bool advance = after != null && before != after && before == match.id && !Catalog.IsMachine(match.id);
+                            if (advance || F.ShowIntro && (before == match.id || needPartner) && Catalog.IsMachine(match.id))
+                                for (int j = 1; j < remembered.Length; j++)
+                                    if (remembered[j] == match) remembered[j] = null;
+                            if (needPartner || advance)
                             {
-                                var next = Catalog.Pattern(after);
+                                var next = Catalog.Pattern(needPartner ? partner : after);
                                 if (next != null && F.CheckPattern(next, station) == null)
                                 {
-                                    SelectPattern(next);
+                                    SelectPattern(next, needPartner);
                                     revealPattern = true;
                                     bookFilter = 0;
                                     bookQuery = "";
@@ -372,12 +412,14 @@ namespace FullPower
                 var evt = Event.current;
                 if (Hover(r) && evt.type == EventType.MouseDown && evt.button == 1)
                 {
+                    batchConfirm = null;
                     board[i] = null;
                     justCleared = true;
                     evt.Use();
                 }
                 if (Hit(r))
                 {
+                    batchConfirm = null;
                     if (brush != null) board[i] = brush;
                     else if (board[i] != null) { board[i] = null; justCleared = true; }
                     else bookTab = 1;
@@ -409,14 +451,14 @@ namespace FullPower
             costsScroll.End();
         }
 
-        void StationLink(string kind, string recipe, float x, float y, float w, float h)
+        void StationLink(string kind, string recipe, float x, float y, float w, float h, bool preferStarter = true)
         {
             Machine found = null;
             foreach (var m in F.machines) if (m.id == kind && m.enabled) { found = m; break; }
             bool place = F.creative || F.Count(kind) > 0;
             string verb = found != null ? "进入" : place ? "放置" : "制作";
             if (!Btn(new Rect(x, y, w, h), verb + Name(kind), true, true, 15)) return;
-            if (found != null) OpenBench(found, recipe);
+            if (found != null) OpenBench(found, recipe, preferStarter);
             else if (place) app.Select(kind);
             else OpenBench(null, kind);
         }

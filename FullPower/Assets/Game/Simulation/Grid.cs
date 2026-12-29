@@ -181,10 +181,13 @@ namespace FullPower
         // Rebuild only on topology, power, pattern or research changes. Traversal is iterative:
         // a vertical shaft and long cable routes do not consume the call stack.
         [NonSerialized] private List<Machine> component;
+        // The cable preview and both grid builders use the same physical
+        // connection rule. A disconnected but enabled receiver can be wired.
+        internal static bool ConductsPower(Machine m) => m != null && m.enabled && !IsManual(m);
         private void Visit(int x, int y, int z, int grid)
         {
             var other = At(x, y, z);
-            if (other == null || !other.enabled || other.grid != 0 || IsManual(other)) return;
+            if (!ConductsPower(other) || other.grid != 0) return;
             other.grid = grid; component.Add(other);
         }
         private static int ByUid(Machine a, Machine b) => a.uid.CompareTo(b.uid);
@@ -215,7 +218,7 @@ namespace FullPower
             int mask = 0;
             foreach (var first in machines)
             {
-                if (!first.enabled || first.grid != 0 || IsManual(first)) continue;
+                if (first.grid != 0 || !ConductsPower(first)) continue;
                 component.Clear();
                 int generated = 0, required = 0, controllers = 0;
                 bool terminal = false;

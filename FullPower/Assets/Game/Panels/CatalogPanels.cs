@@ -235,11 +235,11 @@ namespace FullPower
             return ListItem(row, on, item.id, item.name, sub, right, color, qty >= 100000 ? "可用 " + Num(qty) + "\n" + item.desc : item.desc);
         }
 
-        void ToRecipe(string id)
+        void ToRecipe(string id, bool preferStarter = true)
         {
             if (Catalog.Recipe(id) == null || F.NeedsBench && Catalog.Pattern(id) != null)
             {
-                if (Catalog.Pattern(id) != null) OpenBench(null, id);
+                if (Catalog.Pattern(id) != null) OpenBench(null, id, preferStarter);
                 else ShowItem(id);
                 return;
             }
@@ -386,7 +386,7 @@ namespace FullPower
                     {
                         if (use.kind == 2) ToTech(use.id);
                         else if (use.kind == 1) OpenBench(null, use.id);
-                        else ToRecipe(use.id);
+                        else ToRecipe(use.id, false);
                     }
                 }
                 usageScroll.End();
@@ -407,7 +407,7 @@ namespace FullPower
         {
             Split();
             if (Btn(new Rect(PadX, Bottom - 55, PadW, 38), F.NeedsBench ? "返回背包和工作台配方书" : "打开方格合成与配方书", false, true, 15))
-                OpenBench(null, Catalog.Pattern(craft.selected) == null ? null : craft.selected);
+                OpenBench(null, craft.selected, craft.filter == 5);
             ItemDef item = Browser(craft, Source.Craft, Top + 16, Bottom - 69);
             if (item == null) { Empty(new Rect(RightX, Top, RightWidth, Height), "选择配方", "选择左侧配方查看材料和加工方式"); return; }
             Recipe recipe = Catalog.Recipe(item.id);
@@ -446,7 +446,7 @@ namespace FullPower
             if (Btn(new Rect(DX, Top + 406, 174, 39), "前往合成终端")) ToOrder(item.id);
             if (known && F.NeedsBench && Catalog.Pattern(item.id) != null)
             {
-                if (Btn(new Rect(DX + 187, Top + 406, 166, 39), "查看方格配方")) OpenBench(null, item.id);
+                if (Btn(new Rect(DX + 187, Top + 406, 166, 39), "查看方格配方")) OpenBench(null, item.id, false);
             }
             else if (!known)
             {

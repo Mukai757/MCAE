@@ -33,11 +33,16 @@ namespace FullPower {
         bool OverUI()=>OverUI(Mouse);
         bool OverUI(Vector2 p){
             if(hideUI)return false;
+            // Update runs before IMGUI. A card on the previous frame may
+            // just have completed, but it is still what the player clicked.
+            if(hudHitFrame>=Time.frameCount-1)
+                foreach(var r in hudHitAreas)if(r.Contains(p))return true;
+            if(F.orders.Count>0&&OrderCard.Contains(p))return true;
+            if(tool=="site"&&new Rect(537,101,366,38).Contains(p))return true;
             return p.x>=10&&p.x<=1430&&(p.y>=10&&p.y<78 || p.y>=697&&p.y<801 ||
                 p.x<=305&&p.y>=78&&p.y<(F.CommissionsOpen?352:276) || p.x>=1138&&p.y>=78&&p.y<(side?322:279) ||
                 p.x>=1344&&p.y>=340&&p.y<584 || p.x<304&&p.y>538&&p.y<654 ||
-                p.x<302&&p.y>=354&&p.y<(game.earthworks.running?490:406) || p.x>1145&&p.y>=321&&p.y<349 ||
-                F.orders.Count>0&&p.x>1143&&p.y>550&&p.y<654);
+                p.x<302&&p.y>=354&&p.y<(game.earthworks.running?490:406));
         }
         void ClearTool(){
             EndRoute();
@@ -142,7 +147,7 @@ namespace FullPower {
             view.TimeScale=Playing?speed:0;view.Grid=opt.grid;view.OreScan=scan;
             view.Frame(camX,camZ,game.zoom,game.pitch,game.ceiling,side,slice);
             if(!K.GetMouseButton(0))dragging=false;
-            if(qa||!Free||OverUI()||pan){picked=false;view.Preview(default,"hide",0,false);return;}
+            if(qa||!Free||OverUI()||pan){dragging=false;picked=false;view.Preview(default,"hide",0,false);return;}
             picked=PointAt(K.mousePosition,out pointed);
             if(!picked){view.Preview(default,"hide",0,false);return;}
             hovered=At(pointed);
@@ -158,7 +163,7 @@ namespace FullPower {
                 if(side&&routing&&slice!=wireStart.z)EndRoute();
                 if(routing)PreviewRoute(place);
                 else if(hovered!=null&&!Shift){
-                    reject=null;view.Preview(pointed,"",0,true);
+                    reject=CablePath.ContactIssue(hovered);view.Preview(pointed,"",0,reject==null);
                 }else view.Preview(place,tool,rotation,string.IsNullOrEmpty(reject));
                 return;
             }

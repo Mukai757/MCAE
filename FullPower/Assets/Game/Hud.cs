@@ -12,7 +12,16 @@ namespace FullPower {
             new Vector2Int(-6,5),new Vector2Int(6,5),new Vector2Int(-6,-5),new Vector2Int(5,-5),new Vector2Int(12,-3),new Vector2Int(-12,4),new Vector2Int(9,-12)};
         static readonly string[] OreIds={"iron_ore","copper_ore","coal_ore","quartz_ore","redstone_ore","tin_ore","gold_ore","silver_ore","nickel_ore","platinum_ore"};
         static string Brief(int count)=>count>=1000000?(count/1000000f).ToString("0.#")+"M":count>=10000?(count/1000f).ToString("0.#")+"k":count.ToString();
-        static void Tile(Rect r,bool highlight=false){
+        static readonly Rect OrderCard=new Rect(1156,584,266,74);
+        readonly List<Rect> hudHitAreas=new List<Rect>(32);
+        int hudHitFrame=-2;
+        void GuardHud(Rect r){
+            if(Event.current.type!=EventType.Repaint)return;
+            if(hudHitFrame!=Time.frameCount){hudHitFrame=Time.frameCount;hudHitAreas.Clear();}
+            hudHitAreas.Add(r);
+        }
+        void Tile(Rect r,bool highlight=false){
+            GuardHud(r);
             Box(new Rect(r.x+2,r.y+3,r.width,r.height),Color.black*.20f);
             Skin(r,"panel");if(highlight)Border(r,Accent);
         }
@@ -68,18 +77,18 @@ namespace FullPower {
                 tool=="harvest"?F.PickName+"    ·    左键采集    /    右键切回安全点击":
                 tool=="wrench"?"扳手    ·    旋转设备    /    Shift + 点击检查":
                 tool=="remove"?"拆除模式    ·    左键拖动回收    /    右键取消":
-                tool=="cable"?(routing?"线路   × "+route.Count+"     ·    "+keys[10]+" 切换拐弯方向    /    右键取消":"线缆    ·    拖动铺设，或依次点选两台设备    /    右键取消"):
+                tool=="cable"?(routing?(wirePath.turned?"自动换向    ·    ":"")+"线路   × "+route.Count+"     ·    "+keys[10]+" 切换拐弯方向    /    右键取消":"线缆    ·    拖动铺设，或依次点选两台设备    /    右键取消"):
                 tool!=""?Catalog.Name(tool)+"    ·    朝"+Compass[rotation]+"    /    "+keys[10]+" 旋转    ·    右键取消":
                 game.showHints?(side?"W S 上下移动    Ctrl + 滚轮切换剖面    V 返回俯视":"安全点击    ·    左键检查    Z 采集    "+keys[9]+" 指南"):"";
             if(!string.IsNullOrEmpty(reject)&&picked&&tool!="remove")hint=reject;
             if(!string.IsNullOrEmpty(hint)){
                 float size=Mathf.Clamp(Style(15).CalcSize(new GUIContent(hint)).x+36,210,740);
-                var r=new Rect(720-size/2,661,size,32);Box(r,A(Bg,.92f));
+                var r=new Rect(720-size/2,661,size,32);GuardHud(r);Box(r,A(Bg,.92f));
                 Text(r,hint,15,!string.IsNullOrEmpty(reject)&&picked?Gold:Ink,Mid);
             }
             if(F.orders.Count>0){
                 var o=F.orders[0];
-                var r=new Rect(1156,584,266,74);
+                var r=OrderCard;
                 Tile(r,Hover(r));
                 Text(new Rect(1170,588,237,26),"工单   "+Catalog.Name(o.id)+" × "+o.count,16,Ink,Left,true);
                 Text(new Rect(1170,612,235,26),o.status,14,Muted);

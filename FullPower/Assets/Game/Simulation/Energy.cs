@@ -114,7 +114,7 @@ namespace FullPower
             bool wireless = HasTech("wireless");
             foreach (var m in machines)
             {
-                if (m.grid != 0 || !m.enabled || IsManual(m)) continue;
+                if (m.grid != 0 || !ConductsPower(m)) continue;
                 var island = new Island();
                 islands.Add(island);
                 int grid = islands.Count;
