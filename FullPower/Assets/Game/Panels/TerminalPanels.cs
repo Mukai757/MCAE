@@ -68,9 +68,7 @@ namespace FullPower
                 var tab = new Rect(MX + i * tabWidth, Top + 14, tabWidth - 4, 38);
                 bool active = i == terminalTab;
                 Skin(tab, active ? "active" : Hover(tab) ? "button" : "tab");
-                float iconX = tab.center.x - (i == 1 && F.orders.Count >= 10 ? 52 : 45);
-                Icon(new Rect(iconX, tab.y + 9, 20, 20), TerminalIcons[i]);
-                Text(new Rect(iconX + 28, tab.y, 85, 38), terminalTabs[i], 15, active ? Accent : Ink, TextAnchor.MiddleLeft, active);
+                IconCaption(tab, TerminalIcons[i], terminalTabs[i], 20, 15, active ? Accent : Ink, active, 8);
                 if (Hit(tab, !active)) terminalTab = i;
             }
             if (terminalTab != before || entering)
@@ -203,11 +201,11 @@ namespace FullPower
             var clear = new Rect(x + width - 36, y, 36, 36);
             string next = UI.Input(field, value ?? "", placeholder, 28);
             Skin(magnify, Hover(magnify) ? "active" : "slot");
-            Icon(new Rect(x + 5, y + 7, 22, 22), "glyph_search");
+            CenterIcon(magnify, 22, "glyph_search");
             if (Hit(magnify, true, "输入关键词搜索")) GUI.FocusControl("fpText" + field.x + "." + field.y);
             bool filled = !string.IsNullOrEmpty(next);
             Skin(clear, filled ? Hover(clear) ? "active" : "button" : "slot");
-            Icon(new Rect(clear.x + 8, y + 8, 20, 20), "glyph_clear");
+            CenterIcon(clear, 20, "glyph_clear");
             if (!filled) Box(clear, A(Panel, .7f));
             if (Hit(clear, filled, "清空搜索")) return "";
             return next;
@@ -224,7 +222,7 @@ namespace FullPower
             }
             var view = new Rect(MX + CatalogInner - 163, Top + 62, 37, 36);
             Skin(view, Hover(view) ? "active" : "button");
-            Icon(new Rect(view.x + 7, view.y + 7, 22, 22), listTerminal ? "glyph_grid" : "glyph_list");
+            CenterIcon(view, 22, listTerminal ? "glyph_grid" : "glyph_list");
             if (Hit(view, true, listTerminal ? "切换为物品网格" : "切换为名称列表"))
             {
                 listTerminal = !listTerminal;
@@ -311,9 +309,10 @@ namespace FullPower
                 bool known = F.Unlocked(item.id);
                 int n = F.Count(item.id);
                 Skin(slot, i == current ? "active" : "slot");
-                float itemX = listTerminal ? slot.x + 13 : slot.center.x - 16;
-                Icon(new Rect(itemX, slot.y + (listTerminal ? 10 : 4), 32, 32), item.id);
-                if (!known) Box(new Rect(itemX, slot.y + (listTerminal ? 10 : 4), 32, 32), A(Bg, .42f));
+                var picture = listTerminal ? new Rect(slot.x + 13, slot.center.y - 16, 32, 32) :
+                    new Rect(slot.center.x - 14, slot.y + 4, 28, 28);
+                Icon(picture, item.id);
+                if (!known) Box(picture, A(Bg, .42f));
                 if (has) Box(new Rect(slot.x + 4, slot.y + 5, 6, 6), on ? Accent : Gold);
                 if (hover) Border(slot, Accent);
                 string amount = n > 0 ? StockText(n) : !known ? "锁定" : Catalog.Recipe(item.id) != null ? "合成" : "—";
@@ -327,8 +326,8 @@ namespace FullPower
                     Text(new Rect(slot.xMax - 180, slot.y, 166, slot.height), "库存 " + Num(n), 14,
                         n > 0 ? Ink : Muted, TextAnchor.MiddleRight);
                 }
-                else StackCount(new Rect(slot.x + 2, slot.y + 34, slot.width - 5, 17), amount, 12,
-                        i == current ? Accent : n > 0 ? Ink : known ? Muted : Gold, TextAnchor.MiddleRight, true);
+                else StackCount(new Rect(slot.x + 3, slot.yMax - 19, slot.width - 6, 16), amount, 12,
+                        i == current ? Accent : n > 0 ? Ink : known ? Muted : Gold, TextAnchor.MiddleCenter, true);
                 if (hover)
                 {
                     string kind = !known ? "需研究 " + Name(item.tech) : on ? "样板已联网" : has ? "样板离线" :
@@ -356,7 +355,7 @@ namespace FullPower
             Label(PX, y + 6, 38, "新增");
             float a = PX + 40;
             if (Btn(new Rect(a, y, 32, 36), "−", false, old > 1, 19)) quantity = (old - 1).ToString();
-            quantity = UI.Input(new Rect(a + 36, y, 78, 36), quantity, "1～999", 3);
+            quantity = UI.Number(new Rect(a + 36, y, 78, 36), quantity, "1～999", 3);
             if (Btn(new Rect(a + 118, y, 32, 36), "+", false, old < 999, 18)) quantity = Mathf.Max(1, old + 1).ToString();
             for (int i = 0; i < Presets.Length; i++)
             {
@@ -438,7 +437,7 @@ namespace FullPower
             }
             var icon = new Rect(PX, Top + 14, 53, 53);
             Skin(icon, "slot");
-            Icon(new Rect(icon.x + 7, icon.y + 7, 39, 39), item.id);
+            CenterIcon(icon, 39, item.id);
             if (Hit(icon, true, "查看库存与用途")) ShowItem(item.id);
             Text(new Rect(PX + 65, Top + 10, 218, 35), item.name, 20, Ink, TextAnchor.MiddleLeft, true);
             Text(new Rect(PX + 65, Top + 43, 218, 24), "可用 " + Num(F.Count(item.id)) + " 件", 14, Muted);

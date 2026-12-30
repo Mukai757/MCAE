@@ -178,8 +178,8 @@ namespace FullPower {
             if(Event.current.type==EventType.Repaint){
                 Box(bounds,pack.bg);
                 PackSkin(pack,new Rect(x+4,229,232,46),"panel");
-                Text(new Rect(x+16,233,192,36),pack.name,18,pack.ink,Left,true);
-                Text(new Rect(x+156,234,68,34),"0"+(index+1),14,pack.accent,Right,true);
+                Text(new Rect(x+4,229,232,46),pack.name,18,pack.ink,Mid,true);
+                Text(new Rect(x+175,229,54,46),"0"+(index+1),14,pack.accent,Mid,true);
                 var tile=pack.Tile(entry.id);
                 var imageArea=new Rect(x+40,286,160,160);
                 if(entry.Skin){
@@ -194,10 +194,10 @@ namespace FullPower {
                 bool containerArt=pack.classic&&Art.Local&&(entry.id=="skin_panel"||entry.id=="skin_slot");
                 string src=pack.Invalid(entry.id)?"无效，已回退":pack.Replaced(entry.id)?"个人覆盖":
                     pack.LocalTile(entry.id)||containerArt?"本机素材":"内置";
-                Text(new Rect(x+6,450,228,38),tile.width+" × "+tile.height+"    /    "+src,14,
+                Text(new Rect(x+6,450,228,41),tile.width+" × "+tile.height+"    /    "+src,14,
                     pack.Invalid(entry.id)?pack.red:pack.Replaced(entry.id)?pack.gold:pack.muted,Mid);
                 PackSkin(pack,new Rect(x+10,495,220,44),active?"active":"button");
-                Text(new Rect(x+11,497,218,39),active?"当前风格":"使用这套风格",16,active?pack.accent:pack.ink,Mid,true);
+                Text(new Rect(x+10,495,220,44),active?"当前风格":"使用这套风格",16,active?pack.accent:pack.ink,Mid,true);
                 Border(bounds,active?Accent:Hover(bounds)?Gold:Edge,active?3:1);
             }
             if(Hover(bounds))Tip("对所有世界使用「"+pack.name+"」。自定义图片只覆盖对应目录。");

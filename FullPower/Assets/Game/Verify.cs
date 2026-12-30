@@ -29,6 +29,7 @@ namespace FullPower {
                 image.Apply(false);
                 RenderTexture.active=prev;
             }
+            if(qaMeasuring)ReadAlignment(image);
             File.WriteAllBytes(Path.Combine(checks,file+".png"),image.EncodeToPNG());Destroy(image);
             Debug.Log("QA_CAPTURE "+file+" frame "+qaFrames);
         }
@@ -72,6 +73,11 @@ namespace FullPower {
                 CreateCapturePanel();UI.checkLabel=CheckLabel;
             }
             Debug.Log("QA_START rendering "+Screen.width+"x"+Screen.height+" cam "+cam.isActiveAndEnabled);
+            if(!sandbox)yield return LayoutProof();
+            if(!sandbox&&Array.IndexOf(args,"-fpAlignment")>=0){
+                DisposeCapturePanel();
+                Application.Quit(failures==0?0:1);yield break;
+            }
             int unique=Resources.LoadAll<TextAsset>("MCAE").Length,local=Resources.LoadAll<TextAsset>("Pixels").Length;
             int clips=Resources.LoadAll<AudioClip>("SFX").Length;
             Debug.Log("QA_ASSETS version="+Application.version+" independent="+unique+" local="+local+" sound="+clips);

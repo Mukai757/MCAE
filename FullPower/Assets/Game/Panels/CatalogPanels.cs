@@ -175,11 +175,11 @@ namespace FullPower
                 if (grid)
                 {
                     FillChoice(row, current == i);
-                    Icon(new Rect(row.center.x - 17, row.y + 21, 34, 34), item.id);
+                    Icon(new Rect(row.center.x - 17, row.center.y - 17, 34, 34), item.id);
                     int count = F.Count(item.id);
-                    StackCount(new Rect(row.x + 3, row.y + 1, row.width - 10, 20), StockText(count), 13, count > 0 ? Ink : Muted, TextAnchor.MiddleRight,false);
+                    StackCount(new Rect(row.x + 4, row.y + 3, row.width - 8, 18), StockText(count), 13, count > 0 ? Ink : Muted, TextAnchor.MiddleCenter,false);
                     string shortName = item.name.Length <= 6 ? item.name : item.name.Substring(0, 5) + "…";
-                    Text(new Rect(row.x + 2, row.y + 56, row.width - 4, 24), shortName, 14, current == i ? Accent : Ink, TextAnchor.MiddleCenter);
+                    Text(new Rect(row.x + 2, row.yMax - 22, row.width - 4, 20), shortName, 14, current == i ? Accent : Ink, TextAnchor.MiddleCenter);
                     click = Hit(row, true, item.name + "   ·   " + item.category + "    × " + Num(count) + "\n" + item.desc);
                 }
                 else click = CatalogRow(row, source, item, current == i);
@@ -299,8 +299,8 @@ namespace FullPower
                 Rect slot = new Rect(DX + (sw + 5) * i, pinY + 31, sw, 60);
                 string old = app.Hotbar[i];
                 Box(slot, Hover(slot) ? Raised : Bg);
-                if (!string.IsNullOrEmpty(old)) Icon(new Rect(slot.center.x - 15, slot.y + 19, 30, 30), old);
-                Text(new Rect(slot.x + 6, slot.y + 1, 22, 18), (i + 1).ToString(), 13, old == item.id ? Accent : Muted);
+                if (!string.IsNullOrEmpty(old)) Icon(new Rect(slot.center.x - 15, slot.y + 22, 30, 30), old);
+                Text(new Rect(slot.x, slot.y + 3, slot.width, 18), (i + 1).ToString(), 13, old == item.id ? Accent : Muted, TextAnchor.MiddleCenter);
                 if (old == item.id || i == app.Slot) Border(slot, old == item.id ? Accent : Edge, 2);
                 if (Hit(slot, true, $"将 {item.name} 绑定到 {i + 1} 号位\n当前物品   {Name(old)}"))
                 {

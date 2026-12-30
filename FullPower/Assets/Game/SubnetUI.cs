@@ -35,8 +35,8 @@ namespace FullPower
                     var r=new Rect(434+i*88,379,80,85);
                     bool has=i<net.cells.Count;Skin(r,has?"active":"slot");
                     if(has){
-                        string id=net.cells[i];Icon(new Rect(r.x+18,387,44,44),id);
-                        Text(new Rect(r.x+4,431,72,23),(Factory.CellCapacity(id)/1024)+"K",14,Ink,Mid);
+                        string id=net.cells[i];Icon(new Rect(r.center.x-22,r.y+10,44,44),id);
+                        Text(new Rect(r.x+4,r.y+54,72,23),(Factory.CellCapacity(id)/1024)+"K",14,Ink,Mid);
                         if(Hit(r)){Report(F.EjectCell(net.uid,i),"已移出存储元件");return;}
                     }else Text(r,(i+1).ToString("00"),16,Muted,Mid);
                 }
@@ -87,7 +87,7 @@ namespace FullPower
             Text(new Rect(957,352,342,27),"主仓 "+F.Count(key)+"    ·    子网 "+net.Count(key),16,Ink);
             if(Btn(new Rect(956,389,169,36),"主仓 → 子网",!transferOut,true,15))transferOut=false;
             if(Btn(new Rect(1134,389,169,36),"子网 → 主仓",transferOut,true,15))transferOut=true;
-            transferCount=UI.Input(new Rect(956,440,112,38),transferCount,"数量",7);
+            transferCount=UI.Number(new Rect(956,440,112,38),transferCount,"数量",7);
             if(Btn(new Rect(1080,440,113,38),"转移",false,true,15))Report(F.Transfer(net.uid,key,transferOut,IntBox(transferCount,1,9999999)),"已转移");
             if(Btn(new Rect(1201,440,102,38),"全部",false,true,15)){
                 int n=transferOut?net.Count(key):Math.Min(net.Free,F.Count(key));
@@ -95,7 +95,7 @@ namespace FullPower
             }
             Text(new Rect(957,490,340,34),"持续调拨    /    目标 0 表示不限",15,Gold);
             void Field(int y,string label,ref string val){
-                Text(new Rect(958,y,185,32),label,15,Muted);val=UI.Input(new Rect(1168,y,134,33),val,"0",7);
+                Text(new Rect(958,y,185,32),label,15,Muted);val=UI.Number(new Rect(1168,y,134,33),val,"0",7);
             }
             Field(531,"来源最低保留",ref keepText);Field(573,"目标库存上限",ref ceilText);Field(615,"每秒至多",ref batchText);
             if(Btn(new Rect(956,667,347,42),"保存为调拨规则",true)){

@@ -1,7 +1,7 @@
 const fs=require("node:fs"), assert=require("node:assert/strict"), vm=require("node:vm");
 // Run on this repository's own gallery and test captures after packaging.
 const path=require("node:path");
-const html=fs.readFileSync(process.argv[2]||path.join(__dirname,"../Release/1.1.0/材质对比.html"),"utf8");
+const html=fs.readFileSync(process.argv[2]||path.join(__dirname,"../Release/1.1.1/材质对比.html"),"utf8");
 const shots=process.argv[3]||path.join(__dirname,"../BuildLogs/Shots");
 assert.ok(!html.includes("@@")&&!html.includes('src="http'),"expected the self-contained gallery");
 const template=fs.readFileSync(path.join(__dirname,"pack_gallery.html"),"utf8");

@@ -219,9 +219,9 @@ namespace FullPower
                 var obj = palette[i];
                 Rect r = new Rect(i % cols * span, paletteScroll.Y(i / cols, pitch), span - 6, pitch - 6);
                 FillChoice(r, brush == obj.id);
-                Icon(new Rect(r.center.x - 15, r.y + 18, 30, 30), obj.id);
-                Text(new Rect(r.x + 4, r.y, r.width - 9, 20), StockText(F.Count(obj.id)), 13, Muted, TextAnchor.MiddleRight);
-                Text(new Rect(r.x + 3, r.y + 49, r.width - 6, 25), obj.name, 14, brush == obj.id ? Accent : Ink, TextAnchor.MiddleCenter);
+                CenterIcon(r, 30, obj.id);
+                StackCount(new Rect(r.x + 4, r.y + 3, r.width - 8, 18), StockText(F.Count(obj.id)), 13, Muted, TextAnchor.MiddleCenter, false);
+                Text(new Rect(r.x + 3, r.yMax - 22, r.width - 6, 20), obj.name, 14, brush == obj.id ? Accent : Ink, TextAnchor.MiddleCenter);
                 if (Hit(r, true, obj.name + "    × " + Num(F.Count(obj.id)) + "\n" + obj.desc)) brush = obj.id;
             }
             paletteScroll.End();
@@ -251,17 +251,18 @@ namespace FullPower
             Text(new Rect(DX, Top + 78, 304, 37), title, 19, p == null ? Muted : Ink, TextAnchor.MiddleLeft, true);
             Label(DX + 326, Top + 85, DW - 326, p == null ? "材料" : "每批所需   /   可用库存");
             DrawCells(showSize, ghost, size);
-            Rect output = new Rect(DX + 215, Top + 167, 80, 80);
+            float axis = Top + BoardTop + BoardWidth / 2;
+            Rect output = new Rect(DX + 215, axis - 40, 80, 80);
             Box(output, Bg);
             Border(output, match != null ? Accent : Edge);
             if (p != null)
             {
-                Icon(new Rect(output.x + 17, output.y + 17, 46, 46), p.id);
-                Text(new Rect(output.x + 4, output.yMax - 22, 69, 19), "×" + p.count, 13, Ink, TextAnchor.MiddleRight);
+                CenterIcon(new Rect(output.x, output.y + 7, output.width, 46), 46, p.id);
+                Text(new Rect(output.x + 4, output.yMax - 25, output.width - 8, 20), "×" + p.count, 13, Ink, TextAnchor.MiddleCenter);
                 if (Hit(output, true, "点击查看用途和库存")) ShowItem(p.id);
             }
-            Text(new Rect(DX + 183, Top + 184, 29, 38), "›", 28, Muted, TextAnchor.MiddleCenter);
-            Text(new Rect(DX + 187, Top + 256, 133, 29), ghost ? "摆法预览" : match == null ? "待匹配" : "已匹配", 14,
+            Text(new Rect(DX + BoardWidth, axis - 19, output.x - DX - BoardWidth, 38), "›", 28, Muted, TextAnchor.MiddleCenter);
+            Text(new Rect(output.center.x - 66, output.yMax + 5, 132, 29), ghost ? "摆法预览" : match == null ? "待匹配" : "已匹配", 14,
                 match == null ? Muted : Accent, TextAnchor.MiddleCenter);
             if (p != null) DrawHandCosts(p, station);
             else Empty(new Rect(DX + 326, Top + 121, DW - 326, 180), "自由摆放材料", "点击左侧的「摆放材料」选取物品。");
@@ -381,20 +382,21 @@ namespace FullPower
             }
         }
 
+        const float BoardWidth = 177, BoardTop = 122;
+
         void DrawCells(int size, bool ghost, int actualSize)
         {
-            const float boardWidth = 177;
             float pitch = size == 3 ? 60 : 80;
-            float pad = (boardWidth - size * pitch + 4) / 2;
+            float pad = (BoardWidth - size * pitch + 4) / 2;
             for (int i = 0; i < size * size; i++)
             {
                 string id = (ghost ? previewCells : board)[i];
-                Rect r = new Rect(DX + pad + i % size * pitch, Top + 122 + pad + i / size * pitch, pitch - 4, pitch - 4);
+                Rect r = new Rect(DX + pad + i % size * pitch, Top + BoardTop + pad + i / size * pitch, pitch - 4, pitch - 4);
                 Box(r, Hover(r) ? Raised : Bg);
                 if (id != null)
                 {
                     float w = size == 3 ? 35 : 46;
-                    Icon(new Rect(r.center.x - w / 2, r.center.y - w / 2, w, w), id);
+                    CenterIcon(r, w, id);
                     if (ghost) Box(r, new Color(0, 0, 0, .41f));
                     if (Hover(r)) Tip(Name(id) + "   /   可用 " + Num(F.Count(id)));
                 }

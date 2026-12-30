@@ -34,15 +34,15 @@ namespace FullPower {
                 Skin(new Rect(42,45,413,725),"panel");
             }else if(Art.Gemini){
                 Box(new Rect(52,53,391,3),Gold);Box(new Rect(52,699,391,2),Gold);
-                Icon(new Rect(354,219,61,61),"helios_mark");
+                Icon(new Rect(224,635,48,48),"helios_mark");
             }
             for(int i=0;i<8;i++)Box(new Rect(75+11*i,76,7,15),i<7?Accent:Gold);
-            Text(new Rect(180,66,255,32),"M C A E    /    F U L L   P O W E R",14,Muted,Right,true);
-            Bolt(61,154,9,Accent);
-            if(Art.Classic)Text(new Rect(148,144,330,88),"能量全满！",57,Hex("8c8c8c"),Left,true);
-            Text(new Rect(144,140,330,88),"能量全满！",57,Ink,Left,true);
-            Text(new Rect(78,239,360,35),"采掘  ·  制造  ·  自动化",21,Muted);
-            Text(new Rect(78,273,360,24),"Mine. Craft. Automate Everything!",14,A(Accent,.88f),Left,true);
+            Text(new Rect(168,67.5f,252,32),"M C A E    /    F U L L   P O W E R",14,Muted,Right,true);
+            Bolt(70,152.5f,9,Accent);
+            if(Art.Classic)Text(new Rect(155,144,330,88),"能量全满！",57,Hex("8c8c8c"),Left,true);
+            Text(new Rect(151,140,330,88),"能量全满！",57,Ink,Left,true);
+            Text(new Rect(76,230,344,35),"采掘  ·  制造  ·  自动化",21,Muted,Mid);
+            Text(new Rect(76,267,344,24),"Mine. Craft. Automate Everything!",14,A(Accent,.88f),Mid,true);
             int latest=library.FindIndex(a=>!a.bad);
             bool resume=latest>=0;
             float y=resume?314:339;
@@ -58,29 +58,38 @@ namespace FullPower {
             Text(new Rect(285,728,135,32),"v"+Version,14,Muted,Right);
             var tag=new Rect(1078,710,324,60);
             Box(tag,A(Bg,.84f));Box(new Rect(tag.x,tag.y,4,tag.height),Gold);
-            Text(new Rect(tag.x+22,tag.y+5,280,24),"示范工厂    /    铜铁联合生产线",15,Ink,Left,true);
-            Text(new Rect(tag.x+22,tag.y+29,290,25),$"在线设备  {demo.machines.Count}     ·     装机功率  {demo.supply} kW",14,Muted);
+            Text(new Rect(tag.x,tag.y+6,tag.width,24),"示范工厂    /    铜铁联合生产线",15,Ink,Mid,true);
+            Text(new Rect(tag.x,tag.y+30,tag.width,24),$"在线设备  {demo.machines.Count}     ·     装机功率  {demo.supply} kW",14,Muted,Mid);
         }
         bool BigAction(float y,string label,string detail,bool active) {
-            var r=new Rect(76,y,344,64);bool hover=Hover(r);
+            var r=new Rect(76,y,344,64);
+            bool hover=Hover(r);
+            bool caption=!string.IsNullOrEmpty(detail);
+            // Both lines share the exact centre of the button. The shadow, rim
+            // and hover ornament stay outside the text layout.
+            var main=caption?new Rect(r.x,y+7,r.width,27):r;
+            var sub=new Rect(r.x+13,y+36,r.width-26,21);
             if(Art.Classic){
                 bool chosen=Btn(r,"",active);
-                ShadowText(new Rect(96,y,134,64),label,21,Color.white,Left,true);
-                ShadowText(new Rect(204,y,190,64),detail,14,hover||active?Hex("ffffa0"):Color.white,Right);
+                ShadowText(main,label,20,Color.white,Mid,true);
+                ShadowText(sub,detail,14,hover||active?Hex("ffffa0"):Color.white,Mid);
                 return chosen;
             }
+            Color heading=active?Bg:Ink,small=active?A(Bg,.8f):Muted;
             if(Art.Gemini){
                 Skin(r,active||hover?"active":"button");
-                Text(new Rect(99,y,145,64),label,21,active?Gold:Ink,Left,true);
-                Text(new Rect(210,y,156,64),detail,14,Muted,Right);
-                Text(new Rect(372,y,40,62),"✦",20,Accent,Mid);
-                return Hit(r);
+                heading=active?Gold:Ink;small=Muted;
+            }else{
+                Box(r,active?(hover?Color.Lerp(Accent,Ink,.22f):Accent):hover?Raised:Panel);
+                if(!active)Border(r,hover?Accent:Edge);
             }
-            Box(r,active?(hover?Color.Lerp(Accent,Ink,.22f):Accent):hover?Raised:Panel);
-            if(!active)Border(r,hover?Accent:Edge);
-            Text(new Rect(98,y,145,64),label,21,active?Bg:Ink,Left,true);
-            Text(new Rect(211,y+1,159,64),detail,14,active?A(Bg,.76f):Muted,Right);
-            Text(new Rect(372,y,40,62),"›",30,active?Bg:Accent,Mid);
+            Text(main,label,20,heading,Mid,true);
+            Text(sub,detail,14,small,Mid);
+            if(hover||active){
+                Color line=Art.Gemini?Gold:active?A(Bg,.57f):Accent;
+                for(int sign=-1;sign<=1;sign+=2)
+                    Box(new Rect(r.center.x+sign*139-9,main.center.y-1,18,2),line);
+            }
             return Hit(r);
         }
         bool browsingArchive;

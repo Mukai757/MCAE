@@ -11,7 +11,7 @@ using Random=UnityEngine.Random;
 namespace FullPower {
     public sealed partial class GameApp:MonoBehaviour {
         const int W=1440,H=810;
-        const string Version="1.1.0";
+        const string Version="1.1.1";
         const TextAnchor Mid=TextAnchor.MiddleCenter,Right=TextAnchor.MiddleRight,Left=TextAnchor.MiddleLeft;
         Camera cam;
         WorkshopAudio sound;
@@ -328,6 +328,7 @@ namespace FullPower {
                 GUI.matrix=Matrix4x4.Translate(new Vector3(shift.x,shift.y,0))*GUI.matrix;
             }
             UI.Begin();
+            if(qa&&qaMeasuring){AlignmentGrid();return;}
             if(focusClear){GUI.FocusControl(null);focusClear=false;}
             if(listen>=0)CaptureKey();
             bool modal=yes!=null;

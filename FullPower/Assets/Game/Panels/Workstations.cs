@@ -67,8 +67,7 @@ namespace FullPower
         {
             var r = new Rect(DeviceX + DeviceW - 120, y, 120, height);
             Skin(r, Hover(r) ? "active" : "tab");
-            Icon(new Rect(r.x + 12, r.center.y - 10, 20, 20), sprite);
-            Text(new Rect(r.x + 41, r.y, 73, height), title, 15, Hover(r) ? Accent : Ink, TextAnchor.MiddleLeft, true);
+            IconCaption(r, sprite, title, 20, 15, Hover(r) ? Accent : Ink, true, 8);
             string hint = tab == 0 ? Factory.Grades[m.grade] + "机身   扩展 " + (m.augments?.Count ?? 0) + "/" + m.grade +
                 "\n模块速度 ×" + F.ModuleSpeed(m).ToString("0.#") + "    点击查看机身和扩展" :
                 tab == 1 ? "为工位指定配方或工单策略" : tab == 2 ? "查看电网、优先级与通量网络" : "设置智能补货和自动下单";
@@ -131,15 +130,17 @@ namespace FullPower
         {
             Skin(slot, "slot");
             if (string.IsNullOrEmpty(id)) return;
-            float size = slot.width <= 41 ? 27 : 36;
-            Icon(new Rect(slot.center.x - size / 2, slot.center.y - size / 2, size, size), id);
+            bool numbered = !string.IsNullOrEmpty(count);
+            // Marker, image and amount share an axis. Even at nine stations
+            // the number has a reserved line below the item.
             Box(new Rect(slot.x + 4, slot.y + 3, slot.width - 8, 2), marker);
-            if (!string.IsNullOrEmpty(count))
+            float band = numbered ? 13 : 0;
+            var image = new Rect(slot.x, slot.y + 5, slot.width, slot.height - 8 - band);
+            CenterIcon(image, Mathf.Min(36, image.height), id);
+            if (numbered)
             {
-                int width = 8 + count.Length * 8;
-                var label = new Rect(slot.xMax - width - 3, slot.yMax - 19, width, 16);
-                Box(label, A(Bg, .92f));
-                Text(label, count, 12, Ink, TextAnchor.MiddleCenter, true);
+                var label = new Rect(slot.x + 2, image.yMax, slot.width - 4, band);
+                StackCount(label, count, 12, Ink, TextAnchor.MiddleCenter);
             }
         }
 
@@ -154,10 +155,11 @@ namespace FullPower
             float x = TrayX + 15, y = TrayY + 11;
             string job = m.job > 0 ? "工单 #" + m.job : miner ? "采矿" : started ? "常驻生产" : example ? "配方预览" : "工位待命";
             string target = string.IsNullOrEmpty(id) ? "" : Name(id);
-            Text(new Rect(x, y, 224, 24), miner ? "矿脉" : "每批投入", 14, Blue, TextAnchor.MiddleLeft, true);
-            Text(new Rect(x + 321, y, 126, 24), "产出", 14, Gold, TextAnchor.MiddleLeft, true);
-            Text(new Rect(x + 375, y, 194, 24), job, 14, started ? tone : Muted, TextAnchor.MiddleRight, true);
             int inputs = miner ? 1 : recipe?.cost.Count ?? 0;
+            float inputWidth = Math.Max(1, inputs) * 55 - 5;
+            Text(new Rect(x - 12, y, inputWidth + 24, 24), miner ? "矿脉" : "每批投入", 14, Blue, TextAnchor.MiddleCenter, true);
+            Text(new Rect(x + 321, y, 52, 24), "产出", 14, Gold, TextAnchor.MiddleCenter, true);
+            Text(new Rect(x + 375, y, 194, 24), job, 14, started ? tone : Muted, TextAnchor.MiddleRight, true);
             for (int i = 0; i < Math.Max(1, inputs); i++)
             {
                 var slot = new Rect(x + i * 55, y + 32, 50, 50);

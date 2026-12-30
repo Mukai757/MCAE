@@ -228,8 +228,8 @@ namespace FullPower
                     string id=FloorTiles[i];float x=188+i%6*93,y=279+i/6*82;
                     var r=new Rect(x,y,84,72);
                     Box(r,Bg);Border(r,siteFloor==i?Accent:Hover(r)?Gold:Edge);
-                    Icon(new Rect(x+24,y+6,36,36),id);
-                    Text(new Rect(x,y+44,84,24),F.creative?"∞":Brief(F.Count(id)),14,Ink,Mid);
+                    Icon(new Rect(x+24,y+8,36,36),id);
+                    Text(new Rect(x,y+44,84,21),F.creative?"∞":Brief(F.Count(id)),14,Ink,Mid);
                     if(Hover(r))Tip(Catalog.Name(id)+"    可用 "+F.Count(id));
                     if(Hit(r)){siteFloor=i;changed=true;}
                 }

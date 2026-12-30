@@ -106,8 +106,7 @@ namespace FullPower
                 var t = new Rect(L + (tw + 6) * i, Y + 82, tw, 38);
                 bool on = index == i;
                 FillChoice(t, on, false);
-                Text(new Rect(t.x + 14, t.y, 41, t.height), Names[i], 16, on ? Accent : Ink, TextAnchor.MiddleLeft, on);
-                Text(new Rect(t.xMax - 102, t.y, 90, t.height), app.PanelKey(i), 14, on ? Accent : Muted, TextAnchor.MiddleRight);
+                CenterPair(t, Names[i], 16, on ? Accent : Ink, on, app.PanelKey(i), 13, on ? Accent : Muted, 11, true);
                 if (Hit(t, !on))
                 {
                     Go(Pages[i]);
@@ -223,7 +222,7 @@ namespace FullPower
         static void DetailHeading(string id, string caption, string description, string flag, Color flagColor)
         {
             Box(new Rect(DX, Top + 21, 66, 66), Bg);
-            Icon(new Rect(DX + 9, Top + 30, 48, 48), id);
+            CenterIcon(new Rect(DX, Top + 21, 66, 66), 48, id);
             Text(new Rect(DX + 83, Top + 20, DW - 245, 36), caption, 23, Ink, TextAnchor.MiddleLeft, true);
             Text(new Rect(DX + 83, Top + 52, DW - 83, 46), description, 15, Muted, TextAnchor.MiddleLeft, false, true);
             if (!string.IsNullOrEmpty(flag)) Badge(DX + DW - 152, Top + 24, 152, flag, flagColor);
@@ -233,8 +232,8 @@ namespace FullPower
         static void Metric(float x, float y, float w, string key, string value, Color? c = null)
         {
             Box(new Rect(x, y, w, 68), Bg);
-            Text(new Rect(x + 14, y + 6, w - 24, 22), key, 14, Muted);
-            Text(new Rect(x + 14, y + 28, w - 24, 32), value, 19, c ?? Ink, TextAnchor.MiddleLeft, true);
+            Text(new Rect(x, y + 8, w, 22), key, 14, Muted, TextAnchor.MiddleCenter);
+            Text(new Rect(x, y + 32, w, 28), value, 19, c ?? Ink, TextAnchor.MiddleCenter, true);
         }
 
         static bool ListItem(Rect row, bool chosen, string id, string label, string desc, string value, Color valueColor, string tip = null)
@@ -243,9 +242,9 @@ namespace FullPower
             if (!string.IsNullOrEmpty(id))
                 Icon(new Rect(row.x + 12, row.center.y - 17, 34, 34), id);
             float titleX = row.x + (string.IsNullOrEmpty(id) ? 14 : 58);
-            Text(new Rect(titleX, row.y + 4, row.xMax - titleX - 108, 24), label, 16, chosen ? Accent : Ink, TextAnchor.MiddleLeft, true);
-            Text(new Rect(titleX, row.y + 27, row.xMax - titleX - 8, 21), desc, 14, Muted);
-            Text(new Rect(row.xMax - 117, row.y + 4, 106, 24), value, 14, valueColor, TextAnchor.MiddleRight);
+            Text(new Rect(titleX, row.center.y - 22, row.xMax - titleX - 108, 24), label, 16, chosen ? Accent : Ink, TextAnchor.MiddleLeft, true);
+            Text(new Rect(titleX, row.center.y + 1, row.xMax - titleX - 8, 23), desc, 14, Muted);
+            Text(new Rect(row.xMax - 117, row.center.y - 22, 106, 24), value, 14, valueColor, TextAnchor.MiddleRight);
             return Hit(row, true, tip);
         }
     }

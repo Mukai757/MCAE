@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 namespace FullPower {
-    public static class UI {
+    public static partial class UI {
         public static Color Ink=>Art.Current.ink;
         public static Color Muted=>Art.Current.muted;
         public static Color Bg=>Art.Current.bg;
@@ -32,6 +32,8 @@ namespace FullPower {
                 font=Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei UI","Microsoft YaHei","DengXian","SimHei","Arial"},18);
                 formats.Clear();field=null;
             }
+            // When downscaling, IMGUI advances to the left edge of a pixel.
+            smallWindowInset=Mathf.Clamp01((1-GUI.matrix.m00)*4);
             GUI.skin.settings.cursorColor=Accent;
             GUI.skin.settings.selectionColor=A(Blue,.46f);
             tip=null;
@@ -120,7 +122,7 @@ namespace FullPower {
             var old=GUI.contentColor;GUI.contentColor=color??Ink;
             var style=Style(size,bold,align,wrap);
             checkLabel?.Invoke(r,text,style,wrap);
-            GUI.Label(r,text,style);
+            GUI.Label(InkRect(r,text,size,align,wrap),text,style);
             GUI.contentColor=old;
         }
         public static bool Hover(Rect r) => GUI.enabled&&r.Contains(Event.current.mousePosition);
@@ -139,9 +141,9 @@ namespace FullPower {
                 return;
             }
             float px=Mathf.Min(size>=13?2f:1.75f,Mathf.Min(r.width/(length+1),r.height/8));
-            float x=Mathf.Round(align==TextAnchor.MiddleLeft?r.x:align==TextAnchor.MiddleCenter?
-                r.center.x-length*px*.5f:r.xMax-length*px-1);
-            float y=Mathf.Round(r.center.y-4*px);
+            float x=align==TextAnchor.MiddleLeft?r.x:align==TextAnchor.MiddleCenter?
+                r.center.x-length*px*.5f:r.xMax-length*px;
+            float y=r.center.y-4*px;
             var old=GUI.color;
             for(int pass=1;pass>=0;pass--){
                 GUI.color=pass==0?Color.white:Hex("292929");
@@ -208,18 +210,29 @@ namespace FullPower {
             return Hit(r,enabled);
         }
         public static void Icon(Rect r,string id)=>Art.Current.Icon(r,id);
-        public static string Input(Rect r,string value,string placeholder="",int max=40) {
+        public static string Number(Rect r,string value,string placeholder,int max)=>Input(r,value,placeholder,max,true);
+        public static string Input(Rect r,string value,string placeholder="",int max=40,bool centered=false) {
             if(field==null) {
                 field=new GUIStyle(Style(18));
                 field.padding=new RectOffset(10,10,4,4);
                 field.normal.textColor=field.focused.textColor=field.hover.textColor=field.active.textColor=Ink;
             }
+            field.alignment=centered?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
+            // The two 87px survey limits accept seven digits. Keep room for
+            // the full value and the caret. The field reserves an extra advance
+            // at the right, and YaHei’s narrow 1 has a wider right bearing.
+            int inset=centered?4:10;
+            bool singleOne=centered && value=="1";
+            field.padding.left=inset+(singleOne?2:0);
+            field.padding.right=inset-(singleOne?2:centered?1:0);
+            int up=Mathf.RoundToInt(BaselineShift(value??"",18));
+            field.padding.top=4-up;field.padding.bottom=4+up;
             string name="fpText"+r.x+"."+r.y;
             bool focus=GUI.GetNameOfFocusedControl()==name;
             Skin(r,"well");Border(r,focus?Accent:Hover(r)?Muted:Edge);
             GUI.SetNextControlName(name);
             string result=GUI.TextField(r,value??"",max,field);
-            if(result.Length==0&&!focus) Text(new Rect(r.x+10,r.y,r.width-20,r.height),placeholder,16,Muted);
+            if(result.Length==0&&!focus) Text(new Rect(r.x+inset,r.y,r.width-2*inset,r.height),placeholder,16,Muted,field.alignment);
             return result;
         }
         public static void Bar(Rect r,float ratio,Color? color=null){

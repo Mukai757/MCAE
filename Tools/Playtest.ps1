@@ -1,7 +1,7 @@
 param([int]$Width=1440,[int]$Height=810)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-$exe=Join-Path $root 'Release\1.1.0\FullPower\FullPower.exe'
+$exe=Join-Path $root 'Release\1.1.1\FullPower\FullPower.exe'
 $logDir=Join-Path $root 'BuildLogs'
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $log=Join-Path $logDir 'PlayerQA.log'
@@ -30,6 +30,16 @@ if ($second.ExitCode -ne 0 -or !(Select-String -Path $resume -Pattern 'QA_RESUME
 $assets=(Select-String -LiteralPath $log -Pattern '^QA_ASSETS version=(\S+) independent=(\d+) local=(\d+) sound=(\d+)'|Select-Object -First 1).Matches
 $packs=(Select-String -LiteralPath $log -Pattern '^QA_PACKS builtin=(\d+) gemini=(\d+) classicLocal=(\d+) base=(\d+)'|Select-Object -First 1).Matches
 $layout=(Select-String -LiteralPath $log -Pattern '^QA_LAYOUT labels=(\d+) overflows=(\d+) clicks=(\d+)'|Select-Object -First 1).Matches
+$aligned=(Select-String -LiteralPath $log -Pattern '^QA_ALIGNED (\d+)x(\d+) text=(\d+) icons=(\d+) controls=(\d+)'|Select-Object -First 1).Matches
+if(!$aligned -or [int]$aligned[0].Groups[1].Value -ne $Width -or [int]$aligned[0].Groups[2].Value -ne $Height){throw 'Missing alignment report at the requested resolution'}
+if([int]$aligned[0].Groups[3].Value -lt 936 -or [int]$aligned[0].Groups[4].Value -lt 699 -or [int]$aligned[0].Groups[5].Value -lt 9){throw 'Insufficient centering samples'}
+$metrics=[ordered]@{}
+foreach($key in 'text','controls','factory','classic','gemini'){
+    $row=(Select-String -LiteralPath $log -Pattern "^QA_CENTER $key samples=(\d+) p95x=([\d.]+) p95y=([\d.]+) maxX=([\d.]+) maxY=([\d.]+)"|Select-Object -First 1).Matches
+    if(!$row){throw "Missing alignment measurements for $key"}
+    $g=$row[0].Groups
+    $metrics[$key]=[ordered]@{samples=[int]$g[1].Value; p95x=[double]$g[2].Value; p95y=[double]$g[3].Value; maxX=[double]$g[4].Value; maxY=[double]$g[5].Value}
+}
 if(!$assets -or !$layout -or !$packs){throw 'No content, texture pack or layout report'}
 if([int]$packs[0].Groups[1].Value -ne 3 -or [int]$packs[0].Groups[2].Value -ne [int]$assets[0].Groups[2].Value){throw 'Incomplete visual styles'}
 if(!(Select-String -LiteralPath $resume -Pattern '^CHECK_OK separate process reads selected style' -Quiet)){throw 'Texture preferences missing on restart'}
@@ -62,10 +72,12 @@ foreach($name in 'FullPower.exe','UnityPlayer.dll','FullPower_Data/Managed/Assem
     checks=@(Select-String -LiteralPath $log,$resume -Pattern '^CHECK_OK ').Count
     labels=[int]$layout[0].Groups[1].Value
     clicks=[int]$layout[0].Groups[3].Value
+    centering=[ordered]@{width=$Width; height=$Height; words=[int]$aligned[0].Groups[3].Value; icons=[int]$aligned[0].Groups[4].Value; controls=[int]$aligned[0].Groups[5].Value; metrics=$metrics}
     frames=@($shots.Name)
     sha256=$digests
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $receipt -Encoding utf8
 Write-Output $assets[0].Value
 Write-Output $layout[0].Value
+Write-Output $aligned[0].Value
 Write-Output $packs[0].Value
 Write-Output "Validated $($shots.Count) fresh captures"

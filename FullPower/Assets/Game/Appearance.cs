@@ -57,17 +57,17 @@ namespace FullPower {
             if(Event.current.type==EventType.Repaint){
                 Box(card,p.bg);
                 PackSkin(p,new Rect(x+4,232,236,46),"panel");
-                Text(new Rect(x+14,238,172,33),p.name,18,p.ink,Left,true);
-                Text(new Rect(x+148,239,80,31),selected?"已选中":"0"+(index+1),14,p.accent,Right,true);
+                Text(new Rect(x+4,232,236,46),p.name,18,p.ink,Mid,true);
+                Text(new Rect(x+176,232,58,46),selected?"已选中":"0"+(index+1),13,p.accent,Mid,true);
                 var land=new Rect(x+10,286,224,67);
                 if(packViews[index])GUI.DrawTexture(land,packViews[index]);
                 else{
                     Box(land,p.panel);
-                    for(int k=0;k<3;k++)p.Icon(new Rect(land.x+21+k*68,land.y+9,48,48),packSamples[2+k]);
+                    for(int k=0;k<3;k++)p.Icon(new Rect(land.x+20+k*68,land.center.y-24,48,48),packSamples[2+k]);
                 }
                 for(int k=0;k<6;k++){
                     var slot=new Rect(x+10+k*38,361,34,34);
-                    PackSkin(p,slot,"slot");p.Icon(new Rect(slot.x+4,slot.y+4,26,26),packSamples[k]);
+                    PackSkin(p,slot,"slot");p.Icon(AtCenter(slot,26,26),packSamples[k]);
                 }
                 PackSkin(p,new Rect(x+10,402,224,42),selected||hover?"active":"button");
                 Text(new Rect(x+12,403,220,40),selected?"正在使用":"切换到此风格",16,selected||hover?p.accent:p.ink,Mid,true);
@@ -80,8 +80,7 @@ namespace FullPower {
             for(int i=0;i<3;i++)StyleCard(i);
             var active=Art.Current;
             string label=Art.Gemini?"Gemini Neon":Art.Classic?"Minecraft 风格":"MCAE 默认风格";
-            Text(new Rect(345,465,170,32),label,16,Accent,Left,true);
-            Text(new Rect(509,465,587,32),active.description,15,Ink,Left);
+            CenterPair(new Rect(344,460,752,40),label,16,Accent,true,active.description,15,Ink,20);
             if(Btn(new Rect(344,506,484,43),inSession?"在当前世界对比三种风格":"在示范产线上对比三种风格",true)){
                 scenic=true;focusClear=true;return;
             }
@@ -89,9 +88,9 @@ namespace FullPower {
                 OpenMaterialBook();return;
             }
             string source=Art.Gemini?"星穹曜石 · 独立材质":Art.Local?Art.Classic?"本机经典材质已加载":"本机整合包材质已加载":"独立材质";
-            Text(new Rect(344,554,752,37),source+"    /    "+(opt.noOverlays?"自定义覆盖已关闭":
+            Text(new Rect(344,550,752,42),source+"    /    "+(opt.noOverlays?"自定义覆盖已关闭":
                 "已覆盖 "+active.CustomCount+" 项"+(active.Ignored>0?"   ·   跳过 "+active.Ignored+" 项无效图片":""))+
-                "    /    设置适用于所有世界",14,active.Ignored>0?Gold:Muted);
+                "    /    设置适用于所有世界",14,active.Ignored>0?Gold:Muted,Mid);
             if(Btn(new Rect(344,593,244,41),"打开材质目录",false,true,15,"把同名 PNG 放进 "+active.id+" 目录。根目录内有文件名清单。"))OpenTextureFolder();
             if(Btn(new Rect(598,593,244,41),"自定义覆盖    "+(opt.noOverlays?"关":"开"),!opt.noOverlays,true,15,"关闭后会暂时忽略个人替换图，保留磁盘文件。")){
                 opt.noOverlays=!opt.noOverlays;ReloadPacks();
@@ -103,7 +102,7 @@ namespace FullPower {
         void StyleScenery(){
             var box=new Rect(246,698,948,91);
             Box(new Rect(box.x+4,box.y+5,box.width,box.height),A(Color.black,.3f));Skin(box,"panel");
-            Text(new Rect(269,704,853,26),"全景对比     /     按 1、2、3 切换风格     ·     Esc 返回设置",15,Muted);
+            Text(new Rect(box.x,702,box.width,30),"全景对比     /     按 1、2、3 切换风格     ·     Esc 返回设置",15,Muted,Mid);
             for(int k=0;k<3;k++){
                 var pack=Art.All[k];
                 if(Btn(new Rect(264+k*230,734,220,41),(k+1)+"   "+pack.name,Art.Current==pack))SelectPack(pack);

@@ -18,6 +18,7 @@ namespace FullPower {
         internal readonly bool classic,gemini;
         internal readonly Color ink,muted,bg,panel,raised,edge,accent,gold,red,blue,grass,leaves,water,wire;
         readonly Dictionary<string,Texture2D> cache=new Dictionary<string,Texture2D>(StringComparer.Ordinal);
+        readonly Dictionary<Texture2D,(Vector2 offset,float width)> spriteBounds=new Dictionary<Texture2D,(Vector2,float)>();
         readonly Dictionary<string,GUIStyle> skins=new Dictionary<string,GUIStyle>();
         readonly HashSet<string> custom=new HashSet<string>(StringComparer.Ordinal);
         internal string DirectoryName {get; private set;}
@@ -39,7 +40,7 @@ namespace FullPower {
         }
         internal void Reset(string root,bool allowFiles){
             foreach(var texture in cache.Values)if(texture)Object.Destroy(texture);
-            skins.Clear();cache.Clear();custom.Clear();invalid.Clear();fromDisk.Clear();
+            skins.Clear();spriteBounds.Clear();cache.Clear();custom.Clear();invalid.Clear();fromDisk.Clear();
             DirectoryName=Path.Combine(root,id);
             if(!allowFiles||!Directory.Exists(DirectoryName))return;
             // Read by known ID only. Never execute pack scripts, load bundles or
@@ -142,18 +143,45 @@ namespace FullPower {
             }
             gui.Draw(r,GUIContent.none,false,false,false,false);
         }
+        // Centre only the ink in an icon. Preserve the resolution, relative size
+        // and silhouette. Atlas UVs for the same block in the world never change.
+        (Vector2 offset,float width) SpriteBounds(Texture2D tile){
+            if(spriteBounds.TryGetValue(tile,out var bounds))return bounds;
+            int w=tile.width,h=tile.height,x0=w,y0=h,x1=-1,y1=-1;
+            if(tile.isReadable){
+                var pixels=tile.GetPixels32();
+                for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                    if(pixels[y*w+x].a<64)continue;
+                    if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+                }
+            }
+            // Unity reads pixel rows from the bottom up. IMGUI's y grows down.
+            float side=Mathf.Max(w,h);
+            bounds=x1<0 ? (Vector2.zero,1f) : (new Vector2(w-x0-x1-1,y0+y1+1-h)*(.5f/side),(x1-x0+1)/side);
+            spriteBounds[tile]=bounds;
+            return bounds;
+        }
+        bool Composite(string key)=>!gemini&&!Replaced(key)&&(key=="terminal"||key=="assembler"||key=="molecular_assembler");
+        internal float VisibleWidth(string key,float side){
+            return (Composite(key)?1:SpriteBounds(Tile(key)).width)*side;
+        }
+        void DrawIcon(Rect area,Texture2D tile,bool composite=false){
+            if(!composite)area.position+=SpriteBounds(tile).offset*Mathf.Min(area.width,area.height);
+            GUI.DrawTexture(area,tile,ScaleMode.ScaleToFit,true);
+        }
         internal void Icon(Rect r,string key){
             if(Event.current.type!=EventType.Repaint||string.IsNullOrEmpty(key))return;
             var old=GUI.color;
             if(key=="leaves"&&!gemini&&!Replaced(key))GUI.color=classic?leaves:UI.Hex("85c965");
-            if(!gemini&&!Replaced(key)){
-                if(key=="terminal")GUI.DrawTexture(r,Tile("drive_side"),ScaleMode.ScaleToFit,true);
-                if(key=="assembler"||key=="molecular_assembler"){
-                    GUI.DrawTexture(r,Tile("fluix_block"),ScaleMode.ScaleToFit,true);
-                    GUI.DrawTexture(new Rect(r.x+r.width*.22f,r.y+r.height*.22f,r.width*.56f,r.height*.56f),Tile("material_logic_processor"),ScaleMode.ScaleToFit,true);
+            bool composite=Composite(key);
+            if(composite){
+                if(key=="terminal")DrawIcon(r,Tile("drive_side"),true);
+                else{
+                    DrawIcon(r,Tile("fluix_block"),true);
+                    DrawIcon(UI.AtCenter(r,r.width*.56f,r.height*.56f),Tile("material_logic_processor"));
                 }
             }
-            GUI.DrawTexture(r,Tile(key),ScaleMode.ScaleToFit,true);
+            DrawIcon(r,Tile(key),composite);
             GUI.color=old;
         }
     }

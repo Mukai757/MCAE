@@ -343,9 +343,9 @@ namespace FullPower
             }
             if(Btn(new Rect(774,406,118,34),r.demand?"按需开采":"持续开采",r.demand,true,15,"降至下限后启动，达到上限后停机。全世界同种矿共用阈值。"))r.demand=!r.demand;
             Text(new Rect(902,406,42,34),"下限",14,Muted);
-            lowEntry=UI.Input(new Rect(941,406,87,34),lowEntry,"下限",7);
+            lowEntry=UI.Number(new Rect(941,406,87,34),lowEntry,"下限",7);
             Text(new Rect(1037,406,42,34),"上限",14,Muted);
-            highEntry=UI.Input(new Rect(1076,406,87,34),highEntry,"上限",7);
+            highEntry=UI.Number(new Rect(1076,406,87,34),highEntry,"上限",7);
             if(Btn(new Rect(1173,406,115,34),"保存阈值",false,true,15))
             {
                 if(int.TryParse(lowEntry,out int low)&&int.TryParse(highEntry,out int high)&&low>=0&&low<high)

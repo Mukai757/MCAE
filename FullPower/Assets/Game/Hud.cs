@@ -30,13 +30,12 @@ namespace FullPower {
             if(Event.current.type==EventType.Repaint)MapTags();
             Tile(new Rect(18,16,1404,52));
             Bolt(24,27,4.4f,Accent);
-            Text(new Rect(68,15,133,52),game.name,17,Ink,Left,true);
+            Text(new Rect(68,16,133,52),game.name,17,Ink,Left,true);
             for(int i=0;i<TrackIds.Length;i++){
                 string id=TrackIds[i];float x=211+i*95;
                 var r=new Rect(x,20,93,44);
                 if(Hover(r)){Box(r,Raised);Tip(Catalog.Name(id)+"   "+F.Count(id)+"    /    预留 "+F.Reserved(id));}
-                Icon(new Rect(x+8,29,26,26),id);
-                Text(new Rect(x+42,18,52,48),F.creative?"∞":Brief(F.Count(id)),16,Ink,Left,true);
+                IconCaption(r,id,F.creative?"∞":Brief(F.Count(id)),26,16,Ink,true,8);
                 if(Hit(r))panels.ShowItem(id);
             }
             Box(new Rect(787,29,1,26),Edge);Bolt(802,29,3.6f,F.demand>F.supply?Red:Gold);
@@ -201,7 +200,7 @@ namespace FullPower {
                 GuardHud(bar);
                 if(Event.current.type==EventType.Repaint){
                     var bg=Art.Current.Replaced("skin_slot")?null:Art.Current.Raw("ui_hotbar");
-                    if(bg)GUI.DrawTexture(new Rect(378.2f,707,691.6f,83.6f),bg);
+                    if(bg)GUI.DrawTexture(AtCenter(bar,691.6f,83.6f),bg);
                     else{Box(bar,A(Hex("161616"),.88f));Border(bar,Hex("aaaaaa"),3);}
                 }
             }else Tile(bar);
@@ -216,22 +215,22 @@ namespace FullPower {
                         bool custom=Art.Current.Replaced("skin_slot")||sel&&Art.Current.Replaced("skin_active");
                         if(custom)Skin(slot,sel?"active":"slot");
                         var frame=sel&&!custom?Art.Current.Raw("ui_highlight"):null;
-                        if(frame)GUI.DrawTexture(new Rect(x-6.6f,703.2f,91.2f,87.4f),frame);
+                        if(frame)GUI.DrawTexture(AtCenter(slot,91.2f,87.4f),frame);
                         else if(!custom&&(sel||!Art.Local))Border(slot,sel?Color.white:Hex("8b8b8b"),sel?4:2);
-                        if(Hover(slot))Box(new Rect(x+4,715,64,65),A(Color.white,.19f));
-                        Icon(new Rect(x+12,720,50,50),id);
-                        if(!unlocked)Box(new Rect(x+6,716,60,64),A(Color.black,.45f));
-                        StackCount(new Rect(x+9,713,24,20),(i+1).ToString(),13,Color.white,Left);
-                        if(unlocked)StackCount(new Rect(x+4,757,60,22),amount,15,Color.white,Right);
-                        else ShadowText(new Rect(x+4,757,60,22),amount,15,Hex("ffffa0"),Right,true);
+                        if(Hover(slot))Box(AtCenter(slot,64,66),A(Color.white,.19f));
+                        Icon(new Rect(slot.center.x-20,720,40,40),id);
+                        if(!unlocked)Box(AtCenter(slot,60,64),A(Color.black,.45f));
+                        StackCount(new Rect(x+4,712,13,17),(i+1).ToString(),12,Color.white,Mid);
+                        if(unlocked)StackCount(new Rect(x+4,761,62,20),amount,14,Color.white,Mid);
+                        else ShadowText(new Rect(x+4,761,62,20),amount,14,Hex("ffffa0"),Mid,true);
                     }
                 }else{
                     Skin(slot,sel?"active":"slot");
                     Border(slot,sel?Accent:Hover(slot)?Muted:Edge,sel?2:1);
-                    Text(new Rect(x+7,711,18,20),(i+1).ToString(),13,sel?Accent:Muted,Left,true);
-                    Icon(new Rect(x+16,724,38,38),id);
+                    Text(new Rect(x+4,712,13,17),(i+1).ToString(),13,sel?Accent:Muted,Mid,true);
+                    Icon(new Rect(slot.center.x-19,722,38,38),id);
                     if(!unlocked)Box(new Rect(x+2,711,66,70),A(Bg,.50f));
-                    Text(new Rect(x+5,760,60,21),amount,14,!unlocked?Gold:F.Count(id)==0?Muted:Ink,Mid);
+                    Text(new Rect(x+5,761,60,20),amount,14,!unlocked?Gold:F.Count(id)==0?Muted:Ink,Mid);
                 }
                 if(Hover(slot))Tip(Catalog.Name(id)+(unlocked?"   ·   "+Catalog.Item(id)?.desc:"   ·   研究 "+Catalog.Name(Catalog.Item(id)?.tech)+" 后解锁"));
                 if(Hit(slot)){
@@ -243,9 +242,9 @@ namespace FullPower {
                 float x=(i<5?18:1082)+j*69;
                 var r=new Rect(x,700,64,94);
                 Tile(r,Hover(r));
-                Icon(new Rect(x+17,710,30,30),Signals[i]);
-                Text(new Rect(x,742,64,23),Captions[i],15,Ink,Mid,true);
-                Text(new Rect(x,766,64,21),PanelKey(i),13,Muted,Mid);
+                Icon(new Rect(r.center.x-15,711,30,30),Signals[i]);
+                Text(new Rect(x,743,64,23),Captions[i],15,Ink,Mid,true);
+                Text(new Rect(x,766,64,20),PanelKey(i),13,Muted,Mid);
                 if(i==4){
                     foreach(var q in Catalog.Quests)if(!F.Claimed(q.id)&&F.Progress(q)>=q.goal){Box(new Rect(x+48,708,8,8),Gold);break;}
                 }

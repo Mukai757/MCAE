@@ -175,7 +175,7 @@ namespace FullPower
             const string hint = "每种产物的可用库存低于目标时才会开始下一批。\n设为 0 不限产量，自动工单始终优先。";
             if (Hover(new Rect(x, y, 282, 34))) Tip(hint);
             Text(new Rect(x, y, 111, 34), "补货 · 0 不限", 14, Muted, TextAnchor.MiddleRight);
-            targetText = UI.Input(new Rect(x + 119, y, 88, 34), targetText, "0", 6);
+            targetText = UI.Number(new Rect(x + 119, y, 88, 34), targetText, "0", 6);
             bool valid = int.TryParse(targetText, out int n) && n >= 0 && n <= 999999;
             if (Btn(new Rect(x + 214, y, 68, 34), valid && n == m.target ? "生效中" : "设置", false, valid && n != m.target, 14,
                 valid ? hint : "请输入 0 到 999999 的整数"))

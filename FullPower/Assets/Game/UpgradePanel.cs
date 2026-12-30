@@ -539,11 +539,11 @@ namespace FullPower
             Text(new Rect(480, 195, 372, 33), Catalog.Name(stockId), 20, Ink, Left, true);
             Text(new Rect(480, 229, 372, 30), $"可用  {available}       在制  {pending}       预留  {F.Reserved(stockId)}", 15, Muted);
             Text(new Rect(411, 283, 218, 37), "库存低于", 16, Ink);
-            stockLow = UI.Input(new Rect(632, 282, 216, 40), stockLow, "触发数量", 6);
+            stockLow = UI.Number(new Rect(632, 282, 216, 40), stockLow, "触发数量", 6);
             Text(new Rect(411, 335, 218, 37), "自动补至", 16, Ink);
-            stockHigh = UI.Input(new Rect(632, 334, 216, 40), stockHigh, "目标数量", 6);
+            stockHigh = UI.Number(new Rect(632, 334, 216, 40), stockHigh, "目标数量", 6);
             Text(new Rect(411, 387, 218, 37), "最低全网储能  (%)", 16, Ink);
-            stockBattery = UI.Input(new Rect(632, 386, 216, 40), stockBattery, "填 0 忽略储能", 3);
+            stockBattery = UI.Number(new Rect(632, 386, 216, 40), stockBattery, "填 0 忽略储能", 3);
             bool lowOK = int.TryParse(stockLow, out int low);
             bool highOK = int.TryParse(stockHigh, out int high);
             bool powerOK = int.TryParse(stockBattery, out int power);

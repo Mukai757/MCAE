@@ -17,7 +17,7 @@ namespace FullPower
             Text(new Rect(436,y,448,30),runLabel+"    ·    已产出 "+m.made+"    "+m.progress.ToString("P0"),16,Ink,Left,true);
             Bar(new Rect(438,y+35,414,6),m.progress,Accent);
             Text(new Rect(878,y,154,36),"补货目标",15,Muted);
-            processLimit=UI.Input(new Rect(968,y,87,35),processLimit,"0",6);
+            processLimit=UI.Number(new Rect(968,y,87,35),processLimit,"0",6);
             if(Btn(new Rect(1062,y,82,35),"生效",false,true,14,"0 表示不限量"))Report(F.SelectProcess(m,m.selected,IntBox(processLimit,0,999999)),"已更新");
             if(Btn(new Rect(1152,y,152,35),"停产并退料",false,true,15,"流体消耗不返还。终端工单需在终端撤销。"))Report(F.AbortProcess(m),"已停止常驻生产");
             y+=56;
@@ -156,7 +156,7 @@ namespace FullPower
             if(m.id=="uu_maker"){
                 SubTitle(439,360,854,"物质制造机","额定功率 1 MW，满载 30 秒产生一单位 UU。默认用低优先级供电，普通生产线和保底设备会先获得电力。");
                 Text(new Rect(437,462,222,37),"储备上限    /    0 不限",16,Muted);
-                processLimit=UI.Input(new Rect(658,461,145,39),processLimit,"64",6);
+                processLimit=UI.Number(new Rect(658,461,145,39),processLimit,"64",6);
                 if(Btn(new Rect(820,461,181,39),"应用",true)){m.target=IntBox(processLimit,0,999999,64);Toast("新目标 "+m.target);}
                 return;
             }
@@ -186,7 +186,7 @@ namespace FullPower
             }else if(scanUnit){
                 if(Btn(new Rect(955,479,336,44),"记录实物样品",true))Report(F.BeginScan(m,pick),"正在扫描样品");
             }else{
-                copyNumber=UI.Input(new Rect(955,457,121,38),copyNumber,"1 至 16",2);
+                copyNumber=UI.Number(new Rect(955,457,121,38),copyNumber,"1 至 16",2);
                 int n=IntBox(copyNumber,1,16);
                 Text(new Rect(1088,457,205,38),"合计 "+n*Factory.UUCost(pick)+" UU",16,Gold);
                 if(Btn(new Rect(955,511,336,43),"批准本批复制",true,n>0))Report(F.BeginCopies(m,pick,n),"已提交临时补件");
