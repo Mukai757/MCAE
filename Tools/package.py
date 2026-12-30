@@ -33,7 +33,7 @@ def check_resources(local):
     require(qa["version"] == version, "Client version differs from the package")
     require(qa["clicks"] >= 70 and qa["checks"] >= 861, "Run Tools/Playtest.ps1 first")
     require(qa["centering"]["controls"] >= 9 and qa["centering"]["words"] >= 936 and qa["centering"]["icons"] >= 699, "Missing rendered alignment checks")
-require(len(qa["sha256"]) >= 4, "Missing player checksums")
+    require(len(qa["sha256"]) >= 4, "Missing player checksums")
     for name, digest in qa["sha256"].items():
         require(hash_file(player / name) == digest, "Player changed since tests. Run Playtest again.")
     expected = (106, 11) if local else (0, 0)
