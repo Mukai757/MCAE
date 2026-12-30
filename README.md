@@ -31,6 +31,8 @@
 | 经典方块 | 浅灰方块机壳、凹槽、灰底机器界面与九格快捷栏 |
 | 星穹曜石 | Gemini Neon 设计的曜石底板、鎏金铜框、紫晶灯和星仪纹样 |
 
+三种风格共用同一套界面布局。终端物品和数量上下居中排列，九格快捷栏的数字键标在左上角，工位的投入与产出数量显示在各自图标下方。
+
 打开 **材质图鉴**，输入“镍矿”或 `nickel_ore.png`，就能并排比较三套图标。每套有 239 个可查编号。可以复制文件名，打开当前风格目录，放入同名 PNG 后点「重新加载」。尺寸和目录规则见[游玩指南](游玩指南.md)。打包后用 `材质对比.html` 离线对比九个实机场景。
 
 <details>
@@ -81,7 +83,7 @@ pwsh -NoProfile -File Tools/Build.ps1
 pwsh -NoProfile -File Tools/Playtest.ps1
 ```
 
-程序在 `Release/1.1.0/FullPower/FullPower.exe`，Unity 路径可通过 `-Unity` 指定。需要压缩包时，运行 `py -3.12 -X utf8 Tools/package.py --independent`。完整的模拟回归另需 .NET 8 SDK，使用 `pwsh -NoProfile -File Tools/Test.ps1 -Large`。
+程序在 `Release/1.1.1/FullPower/FullPower.exe`，Unity 路径可通过 `-Unity` 指定。需要压缩包时，运行 `py -3.12 -X utf8 Tools/package.py --independent`。完整的模拟回归另需 .NET 8 SDK，使用 `pwsh -NoProfile -File Tools/Test.ps1 -Large`。
 
 ## 素材
 
