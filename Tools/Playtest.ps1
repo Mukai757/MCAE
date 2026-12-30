@@ -35,7 +35,10 @@ if([int]$packs[0].Groups[1].Value -ne 3 -or [int]$packs[0].Groups[2].Value -ne [
 if(!(Select-String -LiteralPath $resume -Pattern '^CHECK_OK separate process reads selected style' -Quiet)){throw 'Texture preferences missing on restart'}
 if([int]$layout[0].Groups[2].Value -gt 0){throw "A tested UI label did not fit. See QA_FIT in $log"}
 $shots=Get-ChildItem -LiteralPath (Join-Path $logDir 'Shots') -File -Filter '*.png' | Where-Object { $_.LastWriteTimeUtc -ge $started.AddSeconds(-2) }
-if($shots.Count -lt 114){throw 'Too few fresh interface captures'}
+if($shots.Count -lt 122){throw 'Too few fresh interface captures'}
+foreach($name in 'packs','material-index','material-ore','material-button','material-tungsten','material-invalid'){
+    if("$name.png" -notin $shots.Name){throw "Missing material selection preview $name"}
+}
 foreach($scene in 'yard','hud','terminal','bays','cut','top','machines','craft','drive'){
     $hashes=foreach($style in 'factory','classic','gemini'){
         $filename="pack-$scene-$style.png"

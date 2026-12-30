@@ -7,6 +7,7 @@
 *.ps1 text eol=lf
 *.md text eol=lf
 *.html text eol=lf
+*.cjs text eol=lf
 *.csproj text eol=lf
 *.meta text eol=lf
 *.unity text eol=lf

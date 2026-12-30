@@ -271,8 +271,8 @@ namespace FullPower {
             if(Screen.fullScreen)Screen.SetResolution(Mathf.Min(1440,Screen.currentResolution.width-80),Mathf.Min(810,Screen.currentResolution.height-90),FullScreenMode.Windowed);
             else Screen.SetResolution(Screen.currentResolution.width,Screen.currentResolution.height,FullScreenMode.FullScreenWindow);
         }
-        void StartSettings(string back){returnTo=back;settingPage=0;scenic=false;Change("settings");}
-        void LeaveSettings(){scenic=false;Preferences();Change(returnTo);}
+        void StartSettings(string back){returnTo=back;settingPage=0;scenic=false;materialBook=false;Change("settings");}
+        void LeaveSettings(){scenic=false;materialBook=false;Preferences();Change(returnTo);}
         void CaptureKey(){
             var e=Event.current;
             if(e.type!=EventType.KeyDown||e.keyCode==Keys.None||e.keyCode==Keys.Escape)return;

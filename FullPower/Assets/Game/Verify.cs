@@ -86,6 +86,7 @@ namespace FullPower {
             foreach(var q in Catalog.Quests)Expect(Art.Get(q.icon).name==q.icon,"quest texture "+q.id);
             yield return Shot("menu");
             if(!sandbox){
+                yield return VerifyMaterialBook();
                 SelectPack(Art.ClassicPack);yield return Shot("menu-classic");
                 SelectPack(Art.GeminiPack);yield return Shot("menu-gemini");
                 SelectPack(Art.FactoryPack);

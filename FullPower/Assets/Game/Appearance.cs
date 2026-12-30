@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using UnityEngine;
 using static FullPower.UI;
 
@@ -41,17 +40,11 @@ namespace FullPower {
             Art.Initialize(disk.Root,!opt.noOverlays);
             SelectPack(Art.Find(opt.texturePack),true);
         }
-        void OpenTextureFolder(){
+        void OpenTextureFolder(bool selected=false){
             try{
-                foreach(var p in Art.All)Directory.CreateDirectory(p.DirectoryName);
-                string file=Path.Combine(Art.Root,"texture-ids.txt");
-                if(!File.Exists(file)){
-                    var ids=Resources.LoadAll<TextAsset>("MCAE").Select(asset=>asset.name+".png").OrderBy(x=>x);
-                    File.WriteAllLines(file,new[]{"将同名 PNG 放进 factory、classic 或 gemini 文件夹。",
-                        "建议使用 16、32、64、128 像素正方形。skin_ 开头的界面皮肤使用 32 像素，边缘 5 像素。",
-                        "保存后回游戏选择「重新加载」。此清单仅供参考，修改清单不改变资源。",""}.Concat(ids));
-                }
-                Application.OpenURL(new Uri(Art.Root+Path.DirectorySeparatorChar).AbsoluteUri);
+                MaterialEntry.WriteGuide(Art.Root);
+                var folder=selected?Art.Current.DirectoryName:Art.Root;
+                Application.OpenURL(new Uri(folder+Path.DirectorySeparatorChar).AbsoluteUri);
             }catch(Exception e){
                 Debug.LogWarning(e.Message);Toast("无法打开目录，请检查存档目录的访问权限",true);
             }
@@ -89,8 +82,11 @@ namespace FullPower {
             string label=Art.Gemini?"Gemini Neon":Art.Classic?"Minecraft 风格":"MCAE 默认风格";
             Text(new Rect(345,465,170,32),label,16,Accent,Left,true);
             Text(new Rect(509,465,587,32),active.description,15,Ink,Left);
-            if(Btn(new Rect(344,506,752,43),inSession?"在当前世界对比三种风格":"在示范产线上对比三种风格",true)){
+            if(Btn(new Rect(344,506,484,43),inSession?"在当前世界对比三种风格":"在示范产线上对比三种风格",true)){
                 scenic=true;focusClear=true;return;
+            }
+            if(Btn(new Rect(838,506,258,43),"材质图鉴",false,true,16,"搜索中文名或文件名，逐项比较三套材质。")){
+                OpenMaterialBook();return;
             }
             string source=Art.Gemini?"星穹曜石 · 独立材质":Art.Local?Art.Classic?"本机经典材质已加载":"本机整合包材质已加载":"独立材质";
             Text(new Rect(344,554,752,37),source+"    /    "+(opt.noOverlays?"自定义覆盖已关闭":

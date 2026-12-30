@@ -227,7 +227,7 @@ namespace FullPower {
             if(yes!=null){yes=null;return;}
             if(listen>=0){listen=-1;return;}
             if(screen=="menu"){Ask("退出游戏","确定要关闭《能量全满！》吗？",()=>Application.Quit());return;}
-            if(screen=="settings"){if(scenic)scenic=false;else LeaveSettings();return;}
+            if(screen=="settings"){if(scenic)scenic=false;else if(materialBook)CloseMaterialBook();else LeaveSettings();return;}
             if(screen=="create"||screen=="rename"){Change("saves");return;}
             if(screen=="saves"){if(browsingArchive)Browse(returnTo);else Change(returnTo);return;}
             if(screen=="pause"){Change("play");return;}
@@ -259,7 +259,7 @@ namespace FullPower {
             }
             else if(screen=="pause"&&yes==null&&K.GetKeyDown(Keys.F5))Save();
             if(view==null)return;
-            if(screen=="settings"&&settingPage==2&&!scenic)UpdateStyleViews();
+            if(screen=="settings"&&settingPage==2&&!scenic&&!materialBook)UpdateStyleViews();
             var dt=Time.unscaledDeltaTime;
             if(inSession){
                 if(Playing&&speed>0&&!qa) Simulate(dt*speed);
@@ -358,6 +358,7 @@ namespace FullPower {
                     Box(Full,A(Curtain,.72f));
                     if(screen=="saves")SaveList();
                     else if(screen=="create"||screen=="rename")CreateForm();
+                    else if(screen=="settings"&&materialBook)MaterialBook();
                     else if(screen=="settings")Settings();
                     else if(screen=="pause")Pause();
                 }

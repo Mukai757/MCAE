@@ -50,7 +50,7 @@ if($FullSuite){$testArgs+='-Large'}else{$testArgs+='-Quick'}
 & pwsh -NoProfile -File $test @testArgs
 if($LASTEXITCODE -ne 0){throw 'Archive test failed'}
 $qa=Get-Content -LiteralPath (Join-Path $work 'BuildLogs\PlayerQA.json') -Raw -Encoding utf8 | ConvertFrom-Json
-if($qa.original -lt 239 -or $qa.clicks -lt 53 -or $qa.checks -lt 829 -or $qa.styles -ne 3 -or $qa.gemini -ne 239){throw 'Player test coverage regressed'}
-if(($Local -and ($qa.local -ne 106 -or $qa.classicLocal -ne 72 -or $qa.sounds -ne 11)) -or
+if($qa.original -lt 239 -or $qa.clicks -lt 70 -or $qa.checks -lt 853 -or $qa.styles -ne 3 -or $qa.gemini -ne 239){throw 'Player test coverage regressed'}
+if(($Local -and ($qa.local -ne 106 -or $qa.classicLocal -ne 127 -or $qa.sounds -ne 11)) -or
    (!$Local -and ($qa.local -ne 0 -or $qa.classicLocal -ne 0 -or $qa.sounds -ne 0))){throw 'Incorrect player edition'}
 Write-Output "Archive verification passed. $prefix at $Width x $Height. $($qa.checks) checks, $($qa.clicks) clicks."

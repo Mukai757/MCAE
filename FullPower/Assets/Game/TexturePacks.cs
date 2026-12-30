@@ -21,9 +21,13 @@ namespace FullPower {
         readonly Dictionary<string,GUIStyle> skins=new Dictionary<string,GUIStyle>();
         readonly HashSet<string> custom=new HashSet<string>(StringComparer.Ordinal);
         internal string DirectoryName {get; private set;}
-        internal int Ignored {get; private set;}
+        readonly HashSet<string> invalid=new HashSet<string>(StringComparer.Ordinal);
+        internal bool Invalid(string key)=>invalid.Contains(key);
+        internal int Ignored=>invalid.Count;
         internal int CustomCount=>custom.Count;
         internal bool Replaced(string key)=>custom.Contains(key);
+        readonly HashSet<string> fromDisk=new HashSet<string>(StringComparer.Ordinal);
+        internal bool LocalTile(string key)=>fromDisk.Contains(key);
 
         internal TexturePack(string key,PackSpec spec){
             id=key;classic=id==ClassicId;gemini=id==GeminiId;
@@ -35,7 +39,7 @@ namespace FullPower {
         }
         internal void Reset(string root,bool allowFiles){
             foreach(var texture in cache.Values)if(texture)Object.Destroy(texture);
-            skins.Clear();cache.Clear();custom.Clear();Ignored=0;
+            skins.Clear();cache.Clear();custom.Clear();invalid.Clear();fromDisk.Clear();
             DirectoryName=Path.Combine(root,id);
             if(!allowFiles||!Directory.Exists(DirectoryName))return;
             // Read by known ID only. Never execute pack scripts, load bundles or
@@ -51,8 +55,20 @@ namespace FullPower {
                     var tex=Decode(data,item.name,false);
                     if(!tex)throw new InvalidDataException();
                     custom.Add(item.name);cache.Add(item.name,tex);
-                }catch(Exception){Ignored++;Debug.LogWarning("跳过未能读取的自定义材质 "+id+"/"+item.name);}
+                }catch(Exception){invalid.Add(item.name);Debug.LogWarning("跳过未能读取的自定义材质 "+id+"/"+item.name);}
             }
+        }
+        // Reject truncated or damaged image chunks before handing a PNG to
+        // Unity. A single broken replacement can then fall back quietly.
+        static readonly uint[] crcTable=MakeTable();
+        static uint[] MakeTable(){
+            var table=new uint[256];
+            for(uint i=0;i<table.Length;i++){
+                uint n=i;
+                for(int k=0;k<8;k++)n=(n&1)==0?n>>1:(n>>1)^0xedb88320u;
+                table[i]=n;
+            }
+            return table;
         }
         static int Word(byte[] b,int i)=>b[i]<<24|b[i+1]<<16|b[i+2]<<8|b[i+3];
         internal static bool PngAllowed(string key,byte[] bytes){
@@ -61,7 +77,19 @@ namespace FullPower {
             int w=Word(bytes,16);
             if(Word(bytes,20)!=w||!(w==16||w==32||w==64||w==128))return false;
             if(key.StartsWith("skin_",StringComparison.Ordinal)&&w!=32)return false;
-            return Word(bytes,bytes.Length-8)==0x49454e44;
+            bool payload=false;
+            for(int pos=8;pos<=bytes.Length-12;){
+                int n=Word(bytes,pos),kind=Word(bytes,pos+4);
+                if(n<0||n>bytes.Length-pos-12||pos!=8&&kind==0x49484452)return false;
+                int end=pos+8+n;
+                uint crc=0xffffffffu;
+                for(int j=pos+4;j<end;j++)crc=crcTable[(byte)(crc^bytes[j])]^(crc>>8);
+                if(unchecked((uint)Word(bytes,end))!=~crc)return false;
+                if(kind==0x49444154&&n>0)payload=true;
+                if(kind==0x49454e44)return n==0&&payload&&end+4==bytes.Length;
+                pos=end+4;
+            }
+            return false;
         }
         static Texture2D Decode(byte[] data,string key,bool animated){
             var t=new Texture2D(2,2,TextureFormat.RGBA32,false);
@@ -92,9 +120,12 @@ namespace FullPower {
                 t=ClassicPixels.Frame(key);
             var source=t?null:Resources.Load<TextAsset>((classic?"ClassicLocal/":gemini?"Styles/Gemini/Tiles/":"Pixels/")+key);
             if(!source&&!t&&classic)source=Resources.Load<TextAsset>("Pixels/"+key);
+            if(source&&!gemini)fromDisk.Add(key);
             if(!source&&!t&&classic)t=ClassicPixels.Block(key);
             if(!source&&!t)source=Resources.Load<TextAsset>("MCAE/"+key);
             if(source)t=Decode(source.bytes,key,!key.StartsWith("ui_",StringComparison.Ordinal));
+            if(t&&classic&&fromDisk.Contains(key)&&(key=="tungsten_ore"||key=="tungsten_ingot"))
+                ClassicPixels.Tungsten(t,key=="tungsten_ore"?Raw("stone"):null);
             cache[key]=t;
             return t;
         }

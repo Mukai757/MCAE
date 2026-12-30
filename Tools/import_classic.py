@@ -36,7 +36,7 @@ put(mc/'block',"""diamond_ore emerald_ore lapis_ore plank=oak_planks brick=brick
 put(mc/'item',"""wood_pick=wooden_pickaxe stone_pick=stone_pickaxe iron_pick=iron_pickaxe diamond_pick=diamond_pickaxe
     stick diamond emerald lapis=lapis_lazuli rocket=firework_rocket coolant=water_bucket""")
 put(mc/'gui/sprites',"""ui_hotbar=hud/hotbar ui_highlight=hud/hotbar_selection
-    ui_button=widget/button ui_button_down=widget/button_highlighted ui_disabled=widget/button_disabled""")
+    ui_button=widget/button ui_button_down=widget/button_highlighted ui_disabled=widget/button_disabled glyph_search=icon/search""")
 put(mc/'gui/container','ui_inventory=generic_54')
 put(mc/'font','ui_ascii=ascii')
 put(ae/'items',"""cell_1k=storage_cell_1k cell_4k=storage_cell_4k cell_16k=storage_cell_16k
@@ -66,6 +66,43 @@ with ZipFile(pack) as modpack:
         replicator=blocks/machine/uu/replicator_front_active reactor=blocks/generator/reactor/nuclear_reactor_front_active
         furnace_idle=blocks/machine/processing/basic/electric_furnace_front
         miner_idle=blocks/machine/resource/miner_front generator_idle=blocks/generator/electric/generator_front""")
+
+    # Runtime colouring gives the pack's generic ore layer and ingot their tungsten tint.
+    mod("ThermalExpansion-","""augment_speed=items/augment/machine_power
+        augment_efficiency=items/augment/dynamo_efficiency augment_turbo=items/augment/dynamo_power
+        augment_buffer=items/augment/machine_furnace_ore augment_parallel=items/augment/machine_precipitator_batch_size
+        augment_separator=items/augment/machine_secondary augment_recovery=items/augment/machine_pulverizer_geode""")
+    mod("ThermalFoundation-","foil=items/material/plate_copper upgrade=items/upgrade/full_3")
+    mod("ImmersiveEngineering-","blueprint=items/blueprint")
+    mod("EnderIO-1","capacitor=items/item_basic_capacitor_activated")
+    mod("industrialcraft-","""high_furnace=blocks/machine/processing/advanced/blast_furnace_front
+        press=blocks/machine/processing/advanced/metal_former_front_active
+        condenser=blocks/machine/fluid/condenser_front_active steam_boiler=blocks/machine/fluid/steam_generator_front_active
+        turbine=blocks/generator/kinetic/steam_kinetic_generator_front
+        drill=items/tool/electric/diamond_drill fuel_rod=items/reactor/fuel_rod/uranium uu=items/resource/uu_matter
+        steam=items/cell/superheated_steam_cell exhaust=items/cell/steam_cell
+        hydrogen=items/cell/electrolyzed_water_cell oxygen=items/cell/air_cell""")
+    mod("Mekanism-","""chemical=blocks/chemical_injection_chamber/chemicalinjectionchamberfronton
+        flux_sender=blocks/induction_port_output flux_receiver=blocks/induction_port
+        fluid_port=blocks/boiler_valve""")
+    mod("base-1","tungsten_ore=blocks/ore")
+    mod("AdvancedRocketry","""satellite=items/satellite substrate=items/basiccircuitplate
+        launchpad=blocks/monitorrocket fusion_plant=blocks/machinenuclear engineering=blocks/controlpanel
+        pipe=blocks/pipeliquid propellant=items/pressuretank1 electrolyzer=blocks/machineelectrolyzer_active
+        exchange=blocks/monitorplanet_active""")
+    mod("ModularMachinery-","""input_hatch=blocks/overlay_inputbus_big output_hatch=blocks/overlay_outputbus_big
+        energy_hatch=blocks/overlay_energyinputhatch_big
+        line_factory=blocks/overlay_factory_controller""")
+    extra='overrides/resources/contenttweaker/textures/'
+    def nova(entries):
+        for part in entries.split():
+            key,fn=part.split('=')
+            path=extra+fn+'.png'
+            add(key,modpack.read(path),path)
+    nova("""coil=blocks/copper_coil coil2=blocks/nickel_coil coil3=blocks/fixed_star_alloys_coil
+        casing=blocks/steam_turbine_housing_steel tungsten_ingot=items/ingot
+        quantum=items/exponential_level_processor rack_chip=items/industrial_circuit_v3 chip=items/hypernet_cpu_t3
+        survey=items/locate leveling=items/building_wand solar_sail=items/tyf1 star_frame=items/kjcl dyson=items/kjzj""")
 
 out.mkdir(exist_ok=True,parents=True)
 for k,data in images.items():

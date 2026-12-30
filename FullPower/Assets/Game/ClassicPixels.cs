@@ -33,6 +33,24 @@ namespace FullPower {
                 return result;
             }
         }
+        // The supplied pack uses a colourable mineral mask and ingot. Keep
+        // the source pixels intact on disk and composite once at load time.
+        internal static void Tungsten(Texture2D tile,Texture2D rock){
+            var pixels=tile.GetPixels32();
+            Color32[] background=rock?rock.GetPixels32():null;
+            for(int i=0;i<pixels.Length;i++){
+                var c=pixels[i];
+                float l=c.r/255f;
+                Color32 metal=Color.Lerp(new Color(.085f,.112f,.18f),new Color(.66f,.72f,.85f),l*l);
+                if(background==null)metal.a=c.a;
+                else{
+                    int u=i%tile.width*rock.width/tile.width,v=i/tile.width*rock.height/tile.height;
+                    metal=Color32.Lerp(background[v*rock.width+u],metal,c.a/255f);
+                }
+                pixels[i]=metal;
+            }
+            tile.SetPixels32(pixels);tile.Apply(false);
+        }
         internal static Texture2D Frame(string key){
             var c=new Canvas(32);
             switch(key){

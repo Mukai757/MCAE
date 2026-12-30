@@ -31,7 +31,7 @@ def hash_file(file):
 def check_resources(local):
     qa = json.loads((logs / "PlayerQA.json").read_text(encoding="utf-8-sig"))
     require(qa["version"] == version, "Client version differs from the package")
-    require(qa["clicks"] >= 53 and qa["checks"] >= 829, "Run Tools/Playtest.ps1 first")
+    require(qa["clicks"] >= 70 and qa["checks"] >= 853, "Run Tools/Playtest.ps1 first")
     require(len(qa["sha256"]) >= 4, "Missing player checksums")
     for name, digest in qa["sha256"].items():
         require(hash_file(player / name) == digest, "Player changed since tests. Run Playtest again.")
@@ -43,7 +43,7 @@ def check_resources(local):
     commissioned = list((gemini_dir/"Tiles").glob("*.bytes"))
     require(qa["styles"]==3 and qa["gemini"]==len(commissioned) and
             {f.name for f in originals}=={f.name for f in commissioned}, "Incomplete theme assets")
-    require(qa["classicLocal"]==(72 if local else 0), "Incorrect classic variant")
+    require(qa["classicLocal"]==(127 if local else 0), "Incorrect classic variant")
     require(json.loads((gemini_dir/"theme.json").read_text(encoding="utf-8-sig"))["name"]=="星穹曜石","Missing palette")
     for p in originals + commissioned:
         require(p.read_bytes().startswith(png), p)
@@ -190,6 +190,7 @@ def handout(qa, local):
 
 def gallery(qa, local):
     """Self-contained comparison of the actual tested game, including orthographic and cutaway views."""
+    require({"packs.png","material-index.png"}.issubset(qa["frames"]),"Missing picker images")
     scenes = ("yard","machines","terminal","bays","drive","craft","hud","top","cut")
     styles = ("factory","classic","gemini")
     grid = []
@@ -213,6 +214,7 @@ def gallery(qa, local):
     target.write_text(template.replace("@@FRAMES@@",json.dumps(grid,separators=(",",":"))),encoding="utf-8")
     shutil.copy2(target,release/target.name)
     shutil.copy2(shots/"packs.png",release/"材质包.png")
+    shutil.copy2(shots/"material-index.png",release/"材质图鉴.png")
 
 def files(folder):
     skip = {"obj", "bin", ".qa", "__pycache__", "results", "post-balance", ".vs", ".git"}
@@ -236,7 +238,7 @@ def project_files(local):
             yield f
     yield root/"Tools/pack_gallery.html"
     for f in files(root/"Tools"):
-        if f.suffix.lower() in {".cs", ".csproj", ".ps1", ".py", ".md", ".csv", ".json"}:
+        if f.suffix.lower() in {".cs", ".csproj", ".ps1", ".py", ".cjs", ".md", ".csv", ".json"}:
             yield f
     for f in files(root/"Docs"):
         if f.suffix.lower() in {".png",".md"}:
