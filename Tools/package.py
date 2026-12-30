@@ -89,7 +89,9 @@ scenes = {
     7: ("card-links", "在 ME 子网的「已接仓口」中查找这张卡用在哪里。选择设备可以跳到相应仓口。"),
     8: ("wireless", "点选能源输入仓，核对本地功率与无线频道。切换频道后要应用设置。"),
     9: ("structure", "逐层核对多方块的机壳、线圈和仓口。组装前可以检查缺件。"),
-    12: ("forks", "复制进度和恢复上一版都会另存为独立世界。要从零开始，选择同种子新建。"),
+    12: ("packs", "三张卡片各自展示同一条示范产线。进入全景对比后，按数字键切换风格。"),
+    13: ("material-index", "材质图鉴可以查询物品、设备、地形与界面图。更换个人图片后点击重新加载。"),
+    14: ("forks", "复制进度和恢复上一版都会另存为独立世界。要从零开始，选择同种子新建。"),
     10: ("helios", "在八段恒星环闭合后，全环发电达到 100 MW。完成结算仍可回到工厂。"),
 }
 style = """
@@ -120,7 +122,7 @@ def handout(qa, local):
     edition = "本机材质版" if local else "独立素材版"
     lines = guide.read_text(encoding="utf-8-sig").splitlines()
     topics = [s[3:] for s in lines if s.startswith("## ")]
-    require(len(topics) == 12, "Update guide chapter images")
+    require(len(topics) == 14, "Update guide chapter images")
     out = ['<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">',
            '<meta name="viewport" content="width=device-width,initial-scale=1">',
            f'<title>能量全满！ · 工厂指南</title><style>{style}</style></head><body><main id="top">',

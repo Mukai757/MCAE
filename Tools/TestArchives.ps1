@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Path $work | Out-Null
 $playerDir=Join-Path $work 'Release\1.1.0'
 [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $release $files[0]), $playerDir)
 Write-Output "Fresh archive test in $work"
-foreach($name in 'FullPower\Assets\Startup.unity','FullPower\ProjectSettings\ProjectVersion.txt','Tools\Fixtures\legacy-0.9.json','Docs\coast.png','开发说明.md','游玩指南.md','验收报告.md','Release\1.1.0\FullPower\FullPower.exe','Release\1.1.0\FullPower\游玩指南.html'){
+foreach($name in 'FullPower\Assets\Startup.unity','FullPower\ProjectSettings\ProjectVersion.txt','Tools\Fixtures\legacy-0.9.json','Docs\coast.png','Docs\packs.png','Docs\material-index.png','Tools\CheckGallery.cjs','Tools\pack_gallery.html','开发说明.md','游玩指南.md','验收报告.md','Release\1.1.0\FullPower\FullPower.exe','Release\1.1.0\FullPower\游玩指南.html'){
     if(!(Test-Path -LiteralPath (Join-Path $work $name))){throw "Missing $name in archive"}
 }
 foreach($name in 'FullPower\Assets\Resources\ClassicLocal','经典材质来源.tsv','Release\1.1.0\FullPower\经典材质来源.tsv','FullPower\Assets\Resources\Pixels','FullPower\Assets\Resources\SFX','材质来源.tsv','Release\1.1.0\FullPower\材质来源.tsv'){
@@ -34,8 +34,8 @@ foreach($name in 'BuildLogs','FullPower\Library','ArtDrop','.git','Worlds'){
     if(Test-Path -LiteralPath (Join-Path $work $name)){throw "Unexpected personal or generated file - $name"}
 }
 $guide=Get-Content -LiteralPath (Join-Path $work 'Release\1.1.0\FullPower\游玩指南.html') -Raw -Encoding utf8
-if([regex]::Matches($guide,'<section id="part\d+">').Count -ne 12 -or
-   [regex]::Matches($guide,'src="data:image/png;base64,').Count -ne 12 -or
+if([regex]::Matches($guide,'<section id="part\d+">').Count -ne 14 -or
+   [regex]::Matches($guide,'src="data:image/png;base64,').Count -ne 14 -or
    $guide -match 'src="https?://|href="file:|<script'){throw 'The offline guide failed verification'}
 foreach($matchesImage in [regex]::Matches($guide,'src="data:image/png;base64,([^"]+)"')){
     $data=[Convert]::FromBase64String($matchesImage.Groups[1].Value)
