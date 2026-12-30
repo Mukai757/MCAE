@@ -36,6 +36,8 @@ namespace FullPower {
             string[] args=Environment.GetCommandLineArgs();
             int resumeIndex=Array.IndexOf(args,"-fpResumeTest");
             if(!sandbox&&resumeIndex>0&&args.Length>resumeIndex+1&&Guid.TryParseExact(args[resumeIndex+1],"N",out Guid testId)){
+                var settings=new Storage(Path.Combine(Application.temporaryCachePath,"Checks",testId.ToString("N")));
+                Expect(Art.Find(settings.Preferences().texturePack)==Art.GeminiPack,"separate process reads selected style");
                 var saved=new Storage(Path.Combine(Application.temporaryCachePath,"Checks",testId.ToString("N"),"Transit"));
                 var files=saved.Scan();
                 Expect(files.Count==1&&!files[0].bad,"separate process found checkpoint");
@@ -59,7 +61,7 @@ namespace FullPower {
                 Debug.Log("QA_RESUMED failures="+failures);
                 Application.Quit(failures==0?0:1);yield break;
             }
-            checks=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../BuildLogs/",sandbox?"Interface":"Shots"));
+            checks=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../BuildLogs/",sandbox?"Interface":"Shots"));
             Directory.CreateDirectory(checks);
             if(!sandbox){
                 while(!UnityEngine.Rendering.SplashScreen.isFinished)yield return null;
@@ -83,6 +85,11 @@ namespace FullPower {
             foreach(string skin in new[]{"panel","button","slot","tab","active","well"})Expect(Art.Get("skin_"+skin).name=="skin_"+skin,"skin "+skin);
             foreach(var q in Catalog.Quests)Expect(Art.Get(q.icon).name==q.icon,"quest texture "+q.id);
             yield return Shot("menu");
+            if(!sandbox){
+                SelectPack(Art.ClassicPack);yield return Shot("menu-classic");
+                SelectPack(Art.GeminiPack);yield return Shot("menu-gemini");
+                SelectPack(Art.FactoryPack);
+            }
             Browse("menu");yield return Shot("worlds");
             NewGameForm(null);yield return Shot("create");
             var data=SaveGame.New("云杉谷",71233,false,60,legacy:true);

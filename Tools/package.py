@@ -8,7 +8,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import argparse, base64, csv, hashlib, html, json, re, shutil, struct
 
 root = Path(__file__).resolve().parents[1]
-release = root / "Release"
+version = "1.1.0"
+release = root / "Release" / version
 player = release / "FullPower"
 sources = root / "FullPower"
 resources = sources / "Assets/Resources"
@@ -17,7 +18,7 @@ shots = logs / "Shots"
 guide = root / "游玩指南.md"
 credits = root / "材质来源.tsv"
 png = b"\x89PNG\r\n\x1a\n"
-version = "1.0.0"
+classic_credits = root / "经典材质来源.tsv"
 
 def require(test, message):
     if not test:
@@ -30,7 +31,7 @@ def hash_file(file):
 def check_resources(local):
     qa = json.loads((logs / "PlayerQA.json").read_text(encoding="utf-8-sig"))
     require(qa["version"] == version, "Client version differs from the package")
-    require(qa["clicks"] >= 41 and qa["checks"] >= 700, "Run Tools/Playtest.ps1 first")
+    require(qa["clicks"] >= 53 and qa["checks"] >= 829, "Run Tools/Playtest.ps1 first")
     require(len(qa["sha256"]) >= 4, "Missing player checksums")
     for name, digest in qa["sha256"].items():
         require(hash_file(player / name) == digest, "Player changed since tests. Run Playtest again.")
@@ -38,11 +39,18 @@ def check_resources(local):
     require((qa["local"], qa["sounds"]) == expected, "Wrong edition. Use a clean, tested player for the selected archive.")
     originals = list((resources / "MCAE").glob("*.bytes"))
     require(len(originals) == qa["original"] >= 239, "Original art incomplete")
-    for p in originals:
+    gemini_dir = resources/"Styles/Gemini"
+    commissioned = list((gemini_dir/"Tiles").glob("*.bytes"))
+    require(qa["styles"]==3 and qa["gemini"]==len(commissioned) and
+            {f.name for f in originals}=={f.name for f in commissioned}, "Incomplete theme assets")
+    require(qa["classicLocal"]==(72 if local else 0), "Incorrect classic variant")
+    require(json.loads((gemini_dir/"theme.json").read_text(encoding="utf-8-sig"))["name"]=="星穹曜石","Missing palette")
+    for p in originals + commissioned:
         require(p.read_bytes().startswith(png), p)
     if not local:
         for f in (resources/"Pixels", resources/"Pixels.meta", resources/"SFX",
-                  resources/"SFX.meta", credits, player/credits.name):
+                  resources/"SFX.meta", resources/"ClassicLocal", resources/"ClassicLocal.meta",
+                  credits, player/credits.name, classic_credits, player/classic_credits.name):
             require(not f.exists(), "Independent edition requires a clean checkout without " + f.name)
         return qa
     with credits.open(encoding="utf-8-sig") as stream:
@@ -55,7 +63,13 @@ def check_resources(local):
         manifest.add(path)
     local_files = set((resources/"Pixels").glob("*.bytes")) | set((resources/"SFX").glob("*.ogg"))
     require(manifest == local_files and len(rows) == len(manifest) == sum(expected), "Asset manifest mismatch")
-    require(not {hash_file(p) for p in originals} & {hash_file(p) for p in manifest}, "Duplicate private textures in fallback art")
+    with classic_credits.open(encoding="utf-8-sig") as stream:
+        extra=list(csv.reader(stream,delimiter="\t"))[1:]
+    classic_paths={resources/"ClassicLocal"/(key+".bytes") for key,origin,size in extra if origin and size}
+    require(len(extra)==len(classic_paths)==qa["classicLocal"] and classic_paths==set((resources/"ClassicLocal").glob("*.bytes")), "Classic manifest mismatch")
+    for p in classic_paths:
+        require(p.read_bytes().startswith(png),p)
+    require(not {hash_file(p) for p in originals + commissioned} & {hash_file(p) for p in manifest | classic_paths}, "Duplicate private textures in fallback art")
     return qa
 
 def inline(s):
@@ -171,7 +185,34 @@ def handout(qa, local):
     shutil.copy2(guide, player/guide.name)
     if local:
         shutil.copy2(credits, player/credits.name)
+        shutil.copy2(classic_credits, player/classic_credits.name)
     shutil.copy2(shots/"coast.png", release/"实机预览.png")
+
+def gallery(qa, local):
+    """Self-contained comparison of the actual tested game, including orthographic and cutaway views."""
+    scenes = ("yard","machines","terminal","bays","drive","craft","hud","top","cut")
+    styles = ("factory","classic","gemini")
+    grid = []
+    size = None
+    for scene in scenes:
+        row = []
+        for style in styles:
+            filename = f"pack-{scene}-{style}.png"
+            require(filename in qa["frames"], "Stale pack preview " + filename)
+            data=(shots/filename).read_bytes()
+            actual=struct.unpack_from(">II",data,16)
+            size=size or actual
+            require(data.startswith(png) and actual==size, "Invalid pack capture " + filename)
+            row.append("data:image/png;base64,"+base64.b64encode(data).decode("ascii"))
+        require(len(set(row))==3, "All 3 packs should be visually different")
+        grid.append(row)
+    template = (root/"Tools/pack_gallery.html").read_text(encoding="utf-8")
+    template = template.replace("@@VERSION@@",version).replace("@@EDITION@@","本机材质版" if local else "独立素材版")
+    template = template.replace("@@RATIO@@",format(size[0]/size[1],".9f"))
+    target=player/"材质对比.html"
+    target.write_text(template.replace("@@FRAMES@@",json.dumps(grid,separators=(",",":"))),encoding="utf-8")
+    shutil.copy2(target,release/target.name)
+    shutil.copy2(shots/"packs.png",release/"材质包.png")
 
 def files(folder):
     skip = {"obj", "bin", ".qa", "__pycache__", "results", "post-balance", ".vs", ".git"}
@@ -188,10 +229,12 @@ def project_files(local):
         yield root / name
     if local:
         yield credits
+        yield classic_credits
     for folder in ("Assets", "Packages", "ProjectSettings"):
         for f in files(sources/folder):
             require(f.suffix.lower() in {".cs",".shader",".png",".unity",".asset",".meta",".bytes",".ogg",".txt",".json"}, f)
             yield f
+    yield root/"Tools/pack_gallery.html"
     for f in files(root/"Tools"):
         if f.suffix.lower() in {".cs", ".csproj", ".ps1", ".py", ".md", ".csv", ".json"}:
             yield f
@@ -223,17 +266,18 @@ def main():
     args = parser.parse_args()
     qa = check_resources(args.local)
     handout(qa, args.local)
-    allowed = {"FullPower.exe","UnityPlayer.dll","UnityCrashHandler64.exe","FullPower_Data","MonoBleedingEdge","游玩指南.html","游玩指南.md"}
+    gallery(qa, args.local)
+    allowed = {"FullPower.exe","UnityPlayer.dll","UnityCrashHandler64.exe","FullPower_Data","MonoBleedingEdge","材质对比.html","游玩指南.html","游玩指南.md"}
     if args.local:
-        allowed.add(credits.name)
-    require({p.name for p in player.iterdir()} == allowed, "Check for stale files in Release/FullPower")
-    prefix = "能量全满" if args.local else "MCAE-"+version+"-独立素材"
+        allowed.update([credits.name,classic_credits.name])
+    require({p.name for p in player.iterdir()} == allowed, "Check for stale files in the player output")
+    prefix = "能量全满-"+version if args.local else "MCAE-"+version+"-独立素材"
     checks = [
         archive(prefix + "-Windows-x64.zip", list(files(player)), release),
         archive(prefix + "-Unity工程.zip", list(project_files(args.local)), root)
     ]
     (release/"SHA256.txt").write_text("\n".join(checks)+"\n", encoding="utf-8")
-    print("Checksums in Release/SHA256.txt")
+    print(f"Checksums in Release/{version}/SHA256.txt")
 
 if __name__ == "__main__":
     main()

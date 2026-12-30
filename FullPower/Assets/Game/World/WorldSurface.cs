@@ -65,6 +65,15 @@ namespace FullPower
         }
         static Color Tint(in Column c,int y,string id,bool top)
         {
+            var pack=Art.Current;
+            if(pack.CustomCount>0&&pack.Replaced(Tex(id,top)))return Color.white;
+            if(pack.gemini)return Color.white*(.94f+(c.bits&15)*.004f);
+            if(pack.classic){
+                if(id=="grass"&&top)return Color.Lerp(pack.grass,new Color(.42f,.73f,.32f),c.moisture*.7f);
+                if(id=="leaves")return Color.Lerp(pack.leaves,pack.grass,c.moisture*.58f);
+                if(id=="water")return Color.Lerp(new Color(.36f,.62f,1f),pack.water,(y-c.rockY-1)*.29f);
+                return Color.white;
+            }
             switch(id)
             {
                 case "grass":

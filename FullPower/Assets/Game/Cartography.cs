@@ -11,7 +11,10 @@ namespace FullPower {
         int startX,startZ;
         string markName;
         static readonly Rect Atlas=new Rect(154,146,768,552);
-        static readonly Color Forest=Hex("2b6b50"),Field=Hex("75a363"),Sea=Hex("336b96"),Beach=Hex("ccad6c"),Rock=Hex("93918d");
+        static readonly Color BaseForest=Hex("2b6b50"),Beach=Hex("ccad6c"),Rock=Hex("93918d");
+        static Color Forest=>Art.Current==Art.FactoryPack?BaseForest:Art.Current.leaves*.8f;
+        static Color Field=>Art.Current.grass;
+        static Color Sea=>Art.Current.water;
         int Depth=>mapHalf*23/32;
         void OpenMap(){
             surveyOpen=showCards=false;

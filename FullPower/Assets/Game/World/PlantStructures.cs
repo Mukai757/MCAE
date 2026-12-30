@@ -60,7 +60,7 @@ namespace FullPower
             }
             else if(ctrl||hatch)
             {
-                Block(0,0,0,16,16,16,baseSteel,"iron_block");
+                Block(0,0,0,16,16,16,Art.Classic||Art.Gemini?Color.white:baseSteel,Art.Classic?"machine_shell":Art.Gemini?"casing":"iron_block");
                 Front(1,1,-.05f,15,15,bright,m.id);
                 Front(1,13.7f,-.1f,15,15,accent);
                 Lid(.5f,16.05f,.5f,15.5f,15.5f,cool,"casing");
@@ -87,7 +87,8 @@ namespace FullPower
             else
             {
                 Color panel=id=="reactor"||id=="steam_boiler"?porcelain:id=="fusion_plant"||id=="dyson"?steel:housing;
-                Block(0,0,0,16,16,16,pad?steel:panel,pad?"steel_floor":"casing");
+                if(Art.Classic||Art.Gemini)panel=Color.white;
+                Block(0,0,0,16,16,16,pad&&!Art.Classic?steel:panel,pad?"steel_floor":"casing");
                 if(part.Top||part.owner==null)
                 {
                     if(part.Edge)
@@ -97,7 +98,7 @@ namespace FullPower
                         if(part.dx==-part.half)Lid(1,16.1f,0,2.2f,16,accent);
                         if(part.dx==part.half)Lid(13.8f,16.1f,0,15,16,accent);
                     }
-                    if(!compact&&!pad)
+                    if(!compact&&!pad&&(!Art.Classic||part.dx!=0&&part.dz%2==0))
                     {
                         Lid(3,16.06f,3,13,13,bright,"grate");
                         if(part.dx!=0)
@@ -116,6 +117,11 @@ namespace FullPower
                     Block(2,16,0,2.85f,17,16,brass);Block(13.15f,16,0,14,17,16,brass);
                 }
                 if(part.Centre)Roof(part);
+                if(Art.Gemini&&part.Top&&part.Edge&&part.dz!=0&&part.dx!=0){
+                    float a=part.dx<0?2:14;
+                    Lid(a-.85f,16.38f,7,a+.85f,9,amber);
+                    Lid(a-.52f,16.42f,7.48f,a+.52f,8.52f,violet,"",3);
+                }
             }
             mesh.RotateY(start,part.rot,Pt(8,0,8));
         }

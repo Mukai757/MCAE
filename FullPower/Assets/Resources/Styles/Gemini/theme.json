@@ -1,0 +1,18 @@
+{
+  "name": "星穹曜石",
+  "description": "曜石底板配鎏金铜框与紫晶微光，采用八角星仪与拱窗机械结构。",
+  "ink": "#F7F0FA",
+  "muted": "#BCAEC9",
+  "bg": "#140F1A",
+  "panel": "#1F1828",
+  "raised": "#2E243B",
+  "edge": "#6E5544",
+  "accent": "#D978FF",
+  "gold": "#F5C451",
+  "red": "#FF6B78",
+  "blue": "#5CC4FF",
+  "grass": "#7AB862",
+  "leaves": "#5FA35A",
+  "water": "#3A86C9",
+  "wire": "#E09643"
+}

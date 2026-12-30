@@ -301,6 +301,7 @@ namespace FullPower {
             Expect(station==landing&&facilityTab==0,"visit satellite launchpad");
             PanelClick(550,611);
             Expect(landing.unit.mission>0&&landing.unit.missionType==0,"tour satellite liftoff via UI");
+            yield return VerifyPacks();
             disk.Save(game);StartGame(disk.Load(game.key,out _));
             for(int i=0;i<360;i++)F.Tick();
             Expect(game.showcase&&F.space.satellites==1&&F.subnets[0].rules.Count==2&&game.stamps.Count==2,

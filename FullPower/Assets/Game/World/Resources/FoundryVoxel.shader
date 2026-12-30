@@ -5,6 +5,7 @@ Shader "FullPower/FoundryVoxel"
         _MainTex ("Tiles", 2D) = "white" {}
         _Grid ("Survey grid", Range(0,1)) = 0
         _Clock ("Simulation seconds", Float) = 0
+        _FogTint ("Section tint", Color) = (.119,.194,.253,1)
         _SectionZ ("Distance from section", Float) = 1000000
     }
     SubShader
@@ -36,6 +37,7 @@ Shader "FullPower/FoundryVoxel"
             float _Grid;
             float _Clock;
             float _SectionZ;
+            half4 _FogTint;
             vary vert (vertex v)
             {
                 vary q;
@@ -76,7 +78,7 @@ Shader "FullPower/FoundryVoxel"
                 float depth=i.world.z-_SectionZ;
                 if(depth>1.001)
                 {
-                    half3 haze=half3(.119,.194,.253);
+                    half3 haze=_FogTint.rgb;
                     #ifndef UNITY_COLORSPACE_GAMMA
                         haze=GammaToLinearSpace(haze);
                     #endif

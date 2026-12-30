@@ -9,6 +9,8 @@ namespace FullPower {
         public float angle=60,volume=.55f,ambience=.32f;
         public bool grid=true,hints=true,fastZoom=false;
         public int autosave=180;
+        public string texturePack="factory";
+        public bool noOverlays;
         public List<string> keys=new List<string>();
     }
     [Serializable] public class Marker {

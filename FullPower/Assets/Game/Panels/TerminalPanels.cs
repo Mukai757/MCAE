@@ -327,7 +327,7 @@ namespace FullPower
                     Text(new Rect(slot.xMax - 180, slot.y, 166, slot.height), "库存 " + Num(n), 14,
                         n > 0 ? Ink : Muted, TextAnchor.MiddleRight);
                 }
-                else Text(new Rect(slot.x + 2, slot.y + 34, slot.width - 5, 17), amount, 12,
+                else StackCount(new Rect(slot.x + 2, slot.y + 34, slot.width - 5, 17), amount, 12,
                         i == current ? Accent : n > 0 ? Ink : known ? Muted : Gold, TextAnchor.MiddleRight, true);
                 if (hover)
                 {

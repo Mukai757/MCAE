@@ -20,13 +20,26 @@ namespace FullPower {
         }
         void MainMenu(){
             Rect full=Full;
-            Box(full,A(Bg,.12f));
+            Box(full,A(Curtain,.12f));
             Box(new Rect(full.x,full.y,492-full.x,full.height),A(Bg,.978f));
             for(int i=0;i<32;i++)Box(new Rect(492+i*4,full.y,4,full.height),A(Bg,.6f*(1f-i/32f)));
             Box(new Rect(492,full.y,2,full.height),A(Accent,.30f));
+            if(Art.Classic){
+                if(Event.current.type==EventType.Repaint){
+                    var before=GUI.color;GUI.color=Hex("615953");
+                    for(float a=full.x;a<492;a+=64)for(float b=full.y;b<full.yMax;b+=64)
+                        GUI.DrawTexture(new Rect(a,b,Mathf.Min(64,492-a),64),Art.Get("dirt"));
+                    GUI.color=before;
+                }
+                Skin(new Rect(42,45,413,725),"panel");
+            }else if(Art.Gemini){
+                Box(new Rect(52,53,391,3),Gold);Box(new Rect(52,699,391,2),Gold);
+                Icon(new Rect(354,219,61,61),"helios_mark");
+            }
             for(int i=0;i<8;i++)Box(new Rect(75+11*i,76,7,15),i<7?Accent:Gold);
             Text(new Rect(180,66,255,32),"M C A E    /    F U L L   P O W E R",14,Muted,Right,true);
             Bolt(61,154,9,Accent);
+            if(Art.Classic)Text(new Rect(148,144,330,88),"能量全满！",57,Hex("8c8c8c"),Left,true);
             Text(new Rect(144,140,330,88),"能量全满！",57,Ink,Left,true);
             Text(new Rect(78,239,360,35),"采掘  ·  制造  ·  自动化",21,Muted);
             Text(new Rect(78,273,360,24),"Mine. Craft. Automate Everything!",14,A(Accent,.88f),Left,true);
@@ -38,7 +51,7 @@ namespace FullPower {
                 y+=80;
             }
             if(BigAction(y,"开始游戏","世界列表",!resume)){Browse("menu");return;}
-            if(BigAction(y+80,"选项","显示 / 声音 / 按键",false)){StartSettings("menu");return;}
+            if(BigAction(y+80,"选项","材质 / 显示 / 按键",false)){StartSettings("menu");return;}
             if(BigAction(y+160,"退出游戏","",false)){Escape();return;}
             Box(new Rect(76,715,344,1),Edge);
             Text(new Rect(76,728,250,32),"WINDOWS     /     单人模式",14,Muted);
@@ -50,6 +63,19 @@ namespace FullPower {
         }
         bool BigAction(float y,string label,string detail,bool active) {
             var r=new Rect(76,y,344,64);bool hover=Hover(r);
+            if(Art.Classic){
+                bool chosen=Btn(r,"",active);
+                ShadowText(new Rect(96,y,134,64),label,21,Color.white,Left,true);
+                ShadowText(new Rect(204,y,190,64),detail,14,hover||active?Hex("ffffa0"):Color.white,Right);
+                return chosen;
+            }
+            if(Art.Gemini){
+                Skin(r,active||hover?"active":"button");
+                Text(new Rect(99,y,145,64),label,21,active?Gold:Ink,Left,true);
+                Text(new Rect(210,y,156,64),detail,14,Muted,Right);
+                Text(new Rect(372,y,40,62),"✦",20,Accent,Mid);
+                return Hit(r);
+            }
             Box(r,active?(hover?Color.Lerp(Accent,Ink,.22f):Accent):hover?Raised:Panel);
             if(!active)Border(r,hover?Accent:Edge);
             Text(new Rect(98,y,145,64),label,21,active?Bg:Ink,Left,true);
@@ -245,8 +271,8 @@ namespace FullPower {
             if(Screen.fullScreen)Screen.SetResolution(Mathf.Min(1440,Screen.currentResolution.width-80),Mathf.Min(810,Screen.currentResolution.height-90),FullScreenMode.Windowed);
             else Screen.SetResolution(Screen.currentResolution.width,Screen.currentResolution.height,FullScreenMode.FullScreenWindow);
         }
-        void StartSettings(string back){returnTo=back;settingPage=0;Change("settings");}
-        void LeaveSettings(){Preferences();Change(returnTo);}
+        void StartSettings(string back){returnTo=back;settingPage=0;scenic=false;Change("settings");}
+        void LeaveSettings(){scenic=false;Preferences();Change(returnTo);}
         void CaptureKey(){
             var e=Event.current;
             if(e.type!=EventType.KeyDown||e.keyCode==Keys.None||e.keyCode==Keys.Escape)return;
@@ -265,8 +291,9 @@ namespace FullPower {
         }
         void Settings(){
             Window(304,78,832,654,"选项","更改即时生效");
-            if(Btn(new Rect(344,166,368,43),"显示与声音",settingPage==0)){settingPage=0;listen=-1;}
-            if(Btn(new Rect(724,166,372,43),"快捷键",settingPage==1))settingPage=1;
+            if(Btn(new Rect(344,166,244,43),"显示与声音",settingPage==0)){settingPage=0;listen=-1;}
+            if(Btn(new Rect(598,166,244,43),"材质包",settingPage==2)){settingPage=2;listen=-1;}
+            if(Btn(new Rect(852,166,244,43),"快捷键",settingPage==1))settingPage=1;
             if(settingPage==0){
                 void Label(float y,string n){Text(new Rect(344,y,170,42),n,16,Ink,Left,true);}
                 Label(230,"相机俯角");
@@ -291,7 +318,8 @@ namespace FullPower {
                 Box(new Rect(344,533,752,1),Edge);
                 Text(new Rect(344,547,750,32),"存档位置",15,Muted);
                 Text(new Rect(344,578,745,57),disk.Root,15,Ink,TextAnchor.UpperLeft,false,true);
-            }else{
+            }else if(settingPage==2)StyleOptions();
+            else{
                 for(int i=0;i<keys.Length;i++){
                     int x=344+(i/10)*388,y=220+i%10*39;
                     Text(new Rect(x,y,172,34),Bindings[i],16,Ink);
@@ -299,8 +327,13 @@ namespace FullPower {
                 }
                 Text(new Rect(344,614,752,31),"固定按键     Z  切换采集    /    0  安全点击    /    J  施工    /    I  工业调度",15,Muted,Mid);
             }
-            if(Btn(new Rect(344,656,240,46),"恢复默认")){
-                opt=new Options();ApplyOptions();
+            if(settingPage==2){
+                if(Btn(new Rect(344,656,240,46),"恢复默认风格")){
+                    opt.noOverlays=false;opt.texturePack=TexturePack.DefaultId;ReloadPacks();
+                }
+            }else if(Btn(new Rect(344,656,240,46),"恢复默认")){
+                bool reload=opt.noOverlays;
+                opt=new Options();ApplyOptions();if(reload)ReloadPacks();
                 if(inSession){game.pitch=opt.angle;game.showHints=opt.hints;}
                 listen=-1;autosaveDue=Time.realtimeSinceStartup+opt.autosave;
             }

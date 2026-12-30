@@ -11,7 +11,7 @@ using Random=UnityEngine.Random;
 namespace FullPower {
     public sealed partial class GameApp:MonoBehaviour {
         const int W=1440,H=810;
-        const string Version="1.0.0";
+        const string Version="1.1.0";
         const TextAnchor Mid=TextAnchor.MiddleCenter,Right=TextAnchor.MiddleRight,Left=TextAnchor.MiddleLeft;
         Camera cam;
         WorkshopAudio sound;
@@ -67,6 +67,7 @@ namespace FullPower {
             sandbox=Array.IndexOf(Environment.GetCommandLineArgs(),"-fpSandbox")>=0;
             string path=qa||sandbox?Path.Combine(Application.temporaryCachePath,"Checks",Guid.NewGuid().ToString("N")):Application.persistentDataPath;
             disk=new Storage(path);opt=disk.Preferences();
+            Art.Initialize(disk.Root,!opt.noOverlays);
             sound=new WorkshopAudio(gameObject);UI.click=()=>sound.Play("tap",.35f);
             ApplyOptions();
             library=disk.Scan();
@@ -75,6 +76,7 @@ namespace FullPower {
             if(qa){Application.runInBackground=true;StartCoroutine(Verify());}
         }
         void ApplyOptions(){
+            SelectPack(Art.Find(opt.texturePack));
             sound.volume=Mathf.Clamp01(opt.volume);
             sound.ambient=Mathf.Clamp01(opt.ambience);
             opt.angle=Mathf.Clamp(opt.angle,35,90);
@@ -101,7 +103,7 @@ namespace FullPower {
             view?.Dispose();view=null;
         }
         void OnDestroy(){
-            ClearThumbnails();
+            ClearStyleViews();ClearThumbnails();
             view?.Dispose();
             if(mapTex)Destroy(mapTex);
             if(strata)Destroy(strata);
@@ -225,7 +227,7 @@ namespace FullPower {
             if(yes!=null){yes=null;return;}
             if(listen>=0){listen=-1;return;}
             if(screen=="menu"){Ask("退出游戏","确定要关闭《能量全满！》吗？",()=>Application.Quit());return;}
-            if(screen=="settings"){LeaveSettings();return;}
+            if(screen=="settings"){if(scenic)scenic=false;else LeaveSettings();return;}
             if(screen=="create"||screen=="rename"){Change("saves");return;}
             if(screen=="saves"){if(browsingArchive)Browse(returnTo);else Change(returnTo);return;}
             if(screen=="pause"){Change("play");return;}
@@ -243,6 +245,9 @@ namespace FullPower {
             }
             if(!qa&&K.GetKeyDown(Keys.Escape)) Escape();
             else if(listen<0 && K.GetKeyDown(Keys.F11)) ToggleScreen();
+            else if(!qa&&scenic&&screen=="settings"){
+                for(int i=0;i<3;i++)if(K.GetKeyDown(Keys.Alpha1+i)||K.GetKeyDown(Keys.Keypad1+i))SelectPack(Art.All[i]);
+            }
             else if(!qa&&Free)Controls();
             else if(!qa&&Playing&&page!="victory"&&!editingField&&!Ctrl){
                 bool switched=false;
@@ -254,6 +259,7 @@ namespace FullPower {
             }
             else if(screen=="pause"&&yes==null&&K.GetKeyDown(Keys.F5))Save();
             if(view==null)return;
+            if(screen=="settings"&&settingPage==2&&!scenic)UpdateStyleViews();
             var dt=Time.unscaledDeltaTime;
             if(inSession){
                 if(Playing&&speed>0&&!qa) Simulate(dt*speed);
@@ -331,7 +337,7 @@ namespace FullPower {
                     WireInput();
                     if(!hideUI){Hud(); SiteOverlay();}
                 }else{
-                    Box(Full,A(Bg,.65f));
+                    Box(Full,A(Curtain,.65f));
                     if(page=="map")MapPanel();
                     else if(page=="blueprint")Blueprints();
                     else if(page=="help")Guide();
@@ -347,8 +353,9 @@ namespace FullPower {
                 }
             } else {
                 if(screen=="menu")MainMenu();
+                else if(screen=="settings"&&scenic)StyleScenery();
                 else {
-                    Box(Full,A(Bg,.72f));
+                    Box(Full,A(Curtain,.72f));
                     if(screen=="saves")SaveList();
                     else if(screen=="create"||screen=="rename")CreateForm();
                     else if(screen=="settings")Settings();
@@ -358,7 +365,7 @@ namespace FullPower {
             GUI.enabled=true;
             if(modal&&yes!=null){
                 tip="";
-                Box(Full,A(Bg,.80f));Window(438,285,564,240,confirmTitle);
+                Box(Full,A(Curtain,.80f));Window(438,285,564,240,confirmTitle);
                 Text(new Rect(468,361,504,74),confirmBody,18,Ink,Left,false,true);
                 if(Btn(new Rect(468,451,235,48),"取消   Esc"))yes=null;
                 if(Btn(new Rect(718,451,254,48),"确定",true)){var act=yes;yes=null;act?.Invoke();}
@@ -376,9 +383,7 @@ namespace FullPower {
         }
         void Window(float x,float y,float width,float height,string title,string note=""){
             Box(new Rect(x+6,y+7,width,height),new Color(0,0,0,.25f));
-            var r=new Rect(x,y,width,height);Box(r,Bg);
-            Skin(new Rect(x,y,width,64),"panel");Border(r,Edge);
-            Box(new Rect(x+1,y+1,4,62),Accent);
+            WindowShell(new Rect(x,y,width,height),64);
             Text(new Rect(x+26,y+6,width-42,52),title,24,Ink,Left,true);
             Text(new Rect(x+200,y+6,width-224,52),note,15,Muted,Right);
         }

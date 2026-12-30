@@ -37,7 +37,7 @@ public static class Ship {
         EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(path,true)};
         PlayerSettings.companyName="Mukai";
         PlayerSettings.productName="FullPower";
-        PlayerSettings.bundleVersion="1.0.0";
+        PlayerSettings.bundleVersion="1.1.0";
         PlayerSettings.defaultScreenWidth=1440;
         PlayerSettings.defaultScreenHeight=810;
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -51,7 +51,7 @@ public static class Ship {
         PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Standalone,ManagedStrippingLevel.Disabled);
         BuildIcon();
         AssetDatabase.SaveAssets();
-        string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../../Release/FullPower"));
+        string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../../Release/1.1.0/FullPower"));
         Directory.CreateDirectory(folder);
         var rpt=BuildPipeline.BuildPlayer(new BuildPlayerOptions {target=BuildTarget.StandaloneWindows64,scenes=new[]{path},locationPathName=Path.Combine(folder,"FullPower.exe"),options=BuildOptions.None});
         if(rpt.summary.result!=BuildResult.Succeeded) throw new System.Exception(rpt.summary.result+" errors "+rpt.summary.totalErrors);

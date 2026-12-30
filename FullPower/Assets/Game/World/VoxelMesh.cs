@@ -11,9 +11,9 @@ namespace FullPower
     internal sealed class TileAtlas : IDisposable
     {
         public readonly Material material;
-        readonly Texture2D texture;
+        Texture2D texture;
         readonly Dictionary<string,Rect> tiles = new Dictionary<string,Rect>(StringComparer.Ordinal);
-        public readonly Rect solid;
+        public Rect solid {get; private set;}
         static readonly string[] ids = {
             "", "grass_block_top","grass_block_side","dirt","stone","sand","gravel","bedrock",
             "water_still","oak_log","oak_log_top","oak_leaves","iron_ore","copper_ore","quartz_ore","coal_ore",
@@ -23,12 +23,24 @@ namespace FullPower
             "interface","inscriber","miner","generator","furnace","assembler","terminal","cable",
             "cpu","grass","leaves","water","log","cable_skin","generator_top","miner_top",
             "channel","energy_cell7","quantum_link","crafting_table_top","crafting_table_front","glowstone",
-            "material_calculation_processor","material_logic_processor","storage_cell_64k","redstone_block","chest_face"
+            "material_calculation_processor","material_logic_processor","storage_cell_64k","redstone_block","chest_face",
+            "machine_shell","wooden_side","generator_idle","miner_idle","furnace_idle","kiln_lit"
         };
 
         public TileAtlas()
         {
+            var shader=Resources.Load<Shader>("FoundryVoxel");
+            if(shader==null)throw new InvalidOperationException("缺少渲染资源 FoundryVoxel");
+            material=new Material(shader){name="World • atlas material"};
+            Refresh();
+        }
+        public void Refresh()
+        {
             var names=new List<string>(ids);
+            // All styles keep exactly the same atlas addresses, including local
+            // variants. The underlying world, orders and power graph stay alive.
+            var previous=texture;
+            tiles.Clear();
             foreach(var item in Catalog.Items)if(!names.Contains(item.id))names.Add(item.id);
             int width=16;
             while(width*width<names.Count)width*=2;
@@ -45,6 +57,9 @@ namespace FullPower
                 int w=src==null?1:src.width;
                 int h=src==null?1:src.height;
                 int x0=(i%width)*64,y0=(i/width)*64;
+                bool tintNature=!Art.Gemini&&!Art.Current.Replaced(id);
+                Color32 backing=Art.Gemini?(Color32)Art.Current.panel:
+                    Art.Classic?new Color32(162,164,166,255):new Color32(60,75,86,255);
                 for(int y=0;y<64;y++)
                 {
                     int t=Mathf.Clamp(y-16,0,31)*Math.Min(w,h)/32+Math.Max(0,h-w);
@@ -54,22 +69,22 @@ namespace FullPower
                         Color32 pixel=pix==null?new Color32(255,255,255,255):pix[t*w+u];
                         // Leaves and water are viewed as solid terrain even
                         // when the corresponding source sprite has cutouts.
-                        if(id=="water_still")
+                        if(tintNature&&id=="water_still")
                         {
                             int light=164+pixel.g/3;
                             pixel=new Color32((byte)light,(byte)light,(byte)light,255);
                         }
-                        else if(id=="oak_leaves")
+                        else if(tintNature&&id=="oak_leaves")
                         {
                             byte tone=(byte)(pixel.a<96?75:55+pixel.g*3/4);
                             pixel=new Color32(tone,tone,tone,255);
                         }
-                        else if(id=="grass_block_top")
+                        else if(tintNature&&id=="grass_block_top")
                         {
                             byte tone=(byte)(93+pixel.g*5/8);
                             pixel=new Color32(tone,tone,tone,255);
                         }
-                        else if(pixel.a<70) pixel=new Color32(60,75,86,255);
+                        else if(pixel.a<70)pixel=backing;
                         else pixel.a=255;
                         data[(y0+y)*n+x0+x]=pixel;
                     }
@@ -79,9 +94,9 @@ namespace FullPower
             solid=tiles[""];
             texture.SetPixels32(data);
             texture.Apply(true,true);
-            var shader=Resources.Load<Shader>("FoundryVoxel");
-            if(shader==null) throw new InvalidOperationException("缺少渲染资源 FoundryVoxel");
-            material=new Material(shader){name="World • atlas material",mainTexture=texture};
+            material.mainTexture=texture;
+            material.SetColor("_FogTint",Art.Gemini?new Color(.18f,.12f,.24f):Art.Classic?new Color(.28f,.29f,.31f):new Color(.119f,.194f,.253f));
+            if(previous)Object.Destroy(previous);
         }
         public Rect this[string id] => id!=null && tiles.TryGetValue(id,out Rect r)?r:tiles["stone"];
         public void Dispose(){ Object.Destroy(material); Object.Destroy(texture); }

@@ -89,10 +89,7 @@ namespace FullPower
             }
             lastDraw = Time.frameCount;
             Box(new Rect(X + 5, Y + 6, W, H), new Color(0, 0, 0, .35f));
-            Box(new Rect(X, Y, W, H), Bg);
-            Skin(new Rect(X, Y, W, 70), "panel");
-            Border(new Rect(X, Y, W, H), Edge);
-            Box(new Rect(X, Y + 1, 4, 68), Accent);
+            WindowShell(new Rect(X,Y,W,H),70);
             Icon(new Rect(L, Y + 17, 36, 36), index < 7 ? GameApp.Signals[index] : target?.id ?? "miner");
             Text(new Rect(L + 52, Y + 12, 144, 46), Titles[index], 24, Ink, TextAnchor.MiddleLeft, true);
             Text(new Rect(L + 202, Y + 12, 510, 46), Descriptions[index], 15, Muted);

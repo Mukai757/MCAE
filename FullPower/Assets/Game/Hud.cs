@@ -196,18 +196,43 @@ namespace FullPower {
             if(Btn(new Rect(1354,537,68,40),"点击",SafeClick,true,15,"0    仅查看或操作机器，不破坏方块"))ClearTool();
         }
         void Hotkeys(){
-            var bar=new Rect(372,700,696,94);Tile(bar);
+            var bar=new Rect(372,700,696,94);
+            if(Art.Classic){
+                GuardHud(bar);
+                if(Event.current.type==EventType.Repaint){
+                    var bg=Art.Current.Replaced("skin_slot")?null:Art.Current.Raw("ui_hotbar");
+                    if(bg)GUI.DrawTexture(new Rect(378.2f,707,691.6f,83.6f),bg);
+                    else{Box(bar,A(Hex("161616"),.88f));Border(bar,Hex("aaaaaa"),3);}
+                }
+            }else Tile(bar);
             for(int i=0;i<9;i++){
                 var id=Hotbar[i];float x=381+i*76;
                 var slot=new Rect(x,709,70,76);
                 bool sel=Slot==i;
-                Skin(slot,sel?"active":"slot");
-                Border(slot,sel?Accent:Hover(slot)?Muted:Edge,sel?2:1);
                 bool unlocked=F.Unlocked(id);
-                Text(new Rect(x+7,711,18,20),(i+1).ToString(),13,sel?Accent:Muted,Left,true);
-                Icon(new Rect(x+16,724,38,38),id);
-                if(!unlocked)Box(new Rect(x+2,711,66,70),A(Bg,.50f));
-                Text(new Rect(x+5,760,60,21),!unlocked?"待研究":F.creative?"∞":Brief(F.Count(id)),14,!unlocked?Gold:F.Count(id)==0?Muted:Ink,Mid);
+                string amount=!unlocked?"待研究":F.creative?"∞":Brief(F.Count(id));
+                if(Art.Classic){
+                    if(Event.current.type==EventType.Repaint){
+                        bool custom=Art.Current.Replaced("skin_slot")||sel&&Art.Current.Replaced("skin_active");
+                        if(custom)Skin(slot,sel?"active":"slot");
+                        var frame=sel&&!custom?Art.Current.Raw("ui_highlight"):null;
+                        if(frame)GUI.DrawTexture(new Rect(x-6.6f,703.2f,91.2f,87.4f),frame);
+                        else if(!custom&&(sel||!Art.Local))Border(slot,sel?Color.white:Hex("8b8b8b"),sel?4:2);
+                        if(Hover(slot))Box(new Rect(x+4,715,64,65),A(Color.white,.19f));
+                        Icon(new Rect(x+12,720,50,50),id);
+                        if(!unlocked)Box(new Rect(x+6,716,60,64),A(Color.black,.45f));
+                        StackCount(new Rect(x+9,713,24,20),(i+1).ToString(),13,Color.white,Left);
+                        if(unlocked)StackCount(new Rect(x+4,757,60,22),amount,15,Color.white,Right);
+                        else ShadowText(new Rect(x+4,757,60,22),amount,15,Hex("ffffa0"),Right,true);
+                    }
+                }else{
+                    Skin(slot,sel?"active":"slot");
+                    Border(slot,sel?Accent:Hover(slot)?Muted:Edge,sel?2:1);
+                    Text(new Rect(x+7,711,18,20),(i+1).ToString(),13,sel?Accent:Muted,Left,true);
+                    Icon(new Rect(x+16,724,38,38),id);
+                    if(!unlocked)Box(new Rect(x+2,711,66,70),A(Bg,.50f));
+                    Text(new Rect(x+5,760,60,21),amount,14,!unlocked?Gold:F.Count(id)==0?Muted:Ink,Mid);
+                }
                 if(Hover(slot))Tip(Catalog.Name(id)+(unlocked?"   ·   "+Catalog.Item(id)?.desc:"   ·   研究 "+Catalog.Name(Catalog.Item(id)?.tech)+" 后解锁"));
                 if(Hit(slot)){
                     if(unlocked)SetSlot(i);else Open("research");

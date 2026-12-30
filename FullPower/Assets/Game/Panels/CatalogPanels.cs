@@ -177,7 +177,7 @@ namespace FullPower
                     FillChoice(row, current == i);
                     Icon(new Rect(row.center.x - 17, row.y + 21, 34, 34), item.id);
                     int count = F.Count(item.id);
-                    Text(new Rect(row.x + 3, row.y + 1, row.width - 10, 20), StockText(count), 13, count > 0 ? Ink : Muted, TextAnchor.MiddleRight);
+                    StackCount(new Rect(row.x + 3, row.y + 1, row.width - 10, 20), StockText(count), 13, count > 0 ? Ink : Muted, TextAnchor.MiddleRight,false);
                     string shortName = item.name.Length <= 6 ? item.name : item.name.Substring(0, 5) + "…";
                     Text(new Rect(row.x + 2, row.y + 56, row.width - 4, 24), shortName, 14, current == i ? Accent : Ink, TextAnchor.MiddleCenter);
                     click = Hit(row, true, item.name + "   ·   " + item.category + "    × " + Num(count) + "\n" + item.desc);

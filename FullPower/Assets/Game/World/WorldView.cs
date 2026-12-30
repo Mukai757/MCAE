@@ -63,6 +63,48 @@ namespace FullPower
             factory.OreChanged+=RefreshSeam;
         }
 
+        internal static Texture2D PreviewLine(){
+            const int width=448,height=134,layer=30;
+            var line=new Factory();line.Initialize(true);
+            string[] ids={"miner","generator","cable","furnace","assembler","terminal","cpu"};
+            for(int i=0;i<ids.Length;i++)line.Place(ids[i],i-3,65,0,0,i==0?"iron_ore":"");
+            for(int i=0;i<35;i++)line.Tick();
+
+            var go=new GameObject("材质预览");
+            var cam=go.AddComponent<Camera>();
+            cam.enabled=false;cam.cullingMask=1<<layer;
+            RenderTexture old=RenderTexture.active;
+            var rt=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32);
+            cam.targetTexture=rt;
+            try{
+                using(var v=new WorldView(cam,3377,new List<BlockEdit>(),line)){
+                    v.Grid=false;v.TimeScale=0;v.FocusY=65.45f;
+                    v.Frame(.5f,.5f,2.5f,57,255,false,0);
+                    cam.orthographicSize=1.13f;
+                    foreach(var tr in v.root.GetComponentsInChildren<Transform>(true))tr.gameObject.layer=layer;
+                    cam.Render();
+                    RenderTexture.active=rt;
+                    var tex=new Texture2D(width,height,TextureFormat.RGB24,false){
+                        name="风格 / "+Art.Current.name,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
+                    };
+                    tex.ReadPixels(new Rect(0,0,width,height),0,0,false);
+                    tex.Apply(false,true);
+                    return tex;
+                }
+            }finally{
+                cam.targetTexture=null;RenderTexture.active=old;
+                RenderTexture.ReleaseTemporary(rt);Object.Destroy(go);
+            }
+        }
+
+        public void RefreshArt(){
+            if(disposed)return;
+            atlas.Refresh();
+            plant.ChangeStyle();
+            foreach(var pos in chunks.Keys)stale.Add(pos);
+            sectionDirty=true;lastId=null;selection.Visible=false;
+        }
+
         void RefreshSeam(OreBody b)
         {
             if(b==null)
@@ -121,7 +163,9 @@ namespace FullPower
                 new Vector3(cx,Mathf.Min(FocusY,ceiling+1),cz);
             var rotation=Quaternion.Euler(side?0:angle,0,0);
             camera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*512f,rotation);
-            camera.backgroundColor=side?new Color(.101f,.163f,.215f):new Color(.23f,.38f,.47f);
+            camera.backgroundColor=Art.Gemini?(side?new Color(.105f,.057f,.14f):new Color(.23f,.15f,.31f)):
+                Art.Classic?(side?new Color(.19f,.19f,.208f):new Color(.5f,.69f,.95f)):
+                side?new Color(.101f,.163f,.215f):new Color(.23f,.38f,.47f);
             atlas.material.SetFloat(GridId,Grid?.56f:0f);
             atlas.material.SetFloat(ClockId,simClock);
             atlas.material.SetFloat(SectionId,side?slice:1000000f);
@@ -296,6 +340,7 @@ namespace FullPower
         {
             if(disposed)return;
             disposed=true;
+            root.SetActive(false);
             factory.OreChanged-=RefreshSeam;
             if(factory.ground==terrain)factory.BindMining(null);
             ReleaseAll();

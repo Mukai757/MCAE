@@ -15,24 +15,26 @@ namespace FullPower
         public readonly Dictionary<Vector3Int,string> Planned=new Dictionary<Vector3Int,string>();
         readonly Machine ghost=new Machine();
         int previous=-1,lastStep=-1;
+        bool styleChanged;
+        public void ChangeStyle(){styleChanged=true;lastStep=-1;}
         public int RenderRevision=>previous;
         bool compact,cutaway;
         int ceiling=255;
         float x,y,z,clock;
         const float U=1f/16f;
-        static readonly Color baseSteel=new Color(.15f,.21f,.27f);
-        static readonly Color steel=new Color(.28f,.36f,.42f);
-        static readonly Color cool=new Color(.78f,.91f,1f);
-        static readonly Color bright=new Color(.92f,.97f,.98f);
-        static readonly Color dark=new Color(.085f,.125f,.165f);
-        static readonly Color mint=new Color(.29f,.99f,.79f);
-        static readonly Color violet=new Color(.73f,.48f,1f);
-        static readonly Color amber=new Color(1f,.66f,.20f);
-        static readonly Color cyan=new Color(.24f,.80f,1f);
-        static readonly Color coral=new Color(1f,.34f,.18f);
+        static Color baseSteel=>Art.Classic?new Color(.32f,.33f,.34f):Art.Gemini?new Color(.13f,.089f,.17f):new Color(.15f,.21f,.27f);
+        static Color steel=>Art.Classic?new Color(.62f,.62f,.62f):Art.Gemini?new Color(.34f,.254f,.38f):new Color(.28f,.36f,.42f);
+        static Color cool=>Art.Classic?Color.white:Art.Gemini?new Color(.94f,.84f,.98f):new Color(.78f,.91f,1f);
+        static Color bright=>Art.Classic?Color.white:Art.Gemini?new Color(1f,.91f,.82f):new Color(.92f,.97f,.98f);
+        static Color dark=>Art.Classic?new Color(.16f,.16f,.16f):Art.Gemini?Art.Current.bg:new Color(.085f,.125f,.165f);
+        static Color mint=>Art.Classic?new Color(.38f,1f,.22f):Art.Gemini?new Color(.46f,1f,.8f):new Color(.29f,.99f,.79f);
+        static Color violet=>Art.Gemini?Art.Current.accent:new Color(.73f,.48f,1f);
+        static Color amber=>Art.Gemini?Art.Current.gold:new Color(1f,.66f,.20f);
+        static Color cyan=>Art.Gemini?Art.Current.blue:new Color(.24f,.80f,1f);
+        static Color coral=>Art.Gemini?Art.Current.red:new Color(1f,.34f,.18f);
         static readonly Color offline=new Color(.48f,.54f,.57f);
-        static readonly Color housing=new Color(.70f,.86f,.92f);
-        static readonly Color copper=new Color(1f,.58f,.31f);
+        static Color housing=>Art.Classic||Art.Gemini?Color.white:new Color(.70f,.86f,.92f);
+        static Color copper=>Art.Gemini?Art.Current.wire:new Color(1f,.58f,.31f);
 
         public PlantRenderer(Transform root,VoxelMesh mesh,Factory factory)
         {
@@ -81,7 +83,8 @@ namespace FullPower
                 state=state*37+(compact?1:0)+(scan?2:0)+factory.nextUid*4+factory.machines.Count*8;
                 state=state*31+ceiling;
             }
-            bool dirty=state!=previous;
+            bool dirty=styleChanged||state!=previous;
+            styleChanged=false;
             if(dirty)
             {
                 foreach(var m in visible)
@@ -135,6 +138,7 @@ namespace FullPower
             if(m.id=="cable"){Cable(m);return;}
             if(m.id=="pipe"){Pipe(m);return;}
             if(Factory.ShellPart(m.id)||Factory.Multi(m.id)){Shell(m);return;}
+            if(Art.Classic||Art.Gemini){PackBody(m);return;}
             int first=mesh.Count;
             if(compact)
             {
@@ -259,7 +263,7 @@ namespace FullPower
             bool left=(mask&1)!=0,right=(mask&2)!=0;
             bool north=(mask&4)!=0,south=(mask&8)!=0;
             bool above=(mask&16)!=0,below=(mask&32)!=0;
-            var stripe=m.online?m.terminal?mint:amber:offline;
+            var stripe=m.online?Art.Gemini||Art.Classic?Art.Current.wire:m.terminal?mint:amber:offline;
             if(left||right)
             {
                 int lo=left?0:8,hi=right?16:8;
@@ -297,6 +301,7 @@ namespace FullPower
             }
             if(m.id=="pipe"){PipeFlow(m);return;}
             if(Factory.ShellPart(m.id)||Factory.Multi(m.id)){ShellDetail(m,signal);return;}
+            if(Art.Classic||Art.Gemini){PackMotion(m,signal);return;}
             int start=mesh.Count;
             if(compact)
             {
